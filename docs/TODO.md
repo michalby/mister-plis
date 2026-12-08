@@ -13,7 +13,7 @@ What is known to be unfinished. Add to it when you leave something undone; take 
 ## Other repositories
 
 - **mister-plis-client:** signing the Mac and Windows apps (optional; the Mac app is signed ad hoc).
-- **mister-plis-client: the app's update key.** The self-updater (0.8.0) does nothing until the maintainer makes the
-  key (`cargo tauri signer generate -w ~/.tauri/mister-plis-client.key`), puts its public key into
-  `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`, and releases with `scripts/update-feed.sh` (docs/BUILDING.md
-  there). The first version with the key is installed by hand; Windows' install step is untested on a real Windows PC.
+- **mister-plis-client: the first self-updating release.** The release key exists (the maintainer's Mac,
+  `~/.tauri/`, backed up in Passwords) and its public half is in the app. Left: build 0.8.0 on both systems, release
+  it, run `scripts/update-feed.sh mac|windows` (docs/BUILDING.md there), and install 0.8.0 by hand once everywhere.
+  The install step itself is untested (Mac and Windows): try it with 0.8.1.
