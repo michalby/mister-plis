@@ -13,7 +13,6 @@ What is known to be unfinished. Add to it when you leave something undone; take 
 ## Other repositories
 
 - **mister-plis-client:** signing the Mac and Windows apps (optional; the Mac app is signed ad hoc).
-- **mister-plis-client: the first self-updating release.** The release key exists (the maintainer's Mac,
-  `~/.tauri/`, backed up in Passwords) and its public half is in the app. Left: build 0.8.0 on both systems, release
-  it, run `scripts/update-feed.sh mac|windows` (docs/BUILDING.md there), and install 0.8.0 by hand once everywhere.
-  The install step itself is untested (Mac and Windows): try it with 0.8.1.
+- **mister-plis-client: try the app's self-update with 0.8.1.** 0.8.0 (2026-12-09) is the first signed release
+  (`latest.json` for Mac and Windows, checked against the app's key). Computers on 0.7.0 or older install 0.8.0 by
+  hand once. Not yet tested: the install step itself (Mac and Windows), with a real 0.8.1 offered to a 0.8.0 app.
