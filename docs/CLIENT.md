@@ -67,7 +67,8 @@ next sync (the app asks before restarting MISTER PLIS). Before pairing, or when 
 GitHub (a server running unpushed code), it follows the channel chosen in the app (Stable or Beta: the branch of the
 same name). While it follows its server, the app's Stable / Beta choice is greyed out. A version whose `shell_api`
 doesn't include the app's `SHELL_API` is treated like one that doesn't start: the app goes back to the one before and
-asks for a newer installer.
+offers a newer app (from app 0.8.0, which updates itself from the client repository's signed releases) or, when there
+is none yet, asks for a newer installer.
 
 ## What a client has, and what it hasn't
 

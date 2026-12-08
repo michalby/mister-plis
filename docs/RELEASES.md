@@ -101,11 +101,11 @@ without a new build.
 | `requirements.txt` / `requirements.lock` | installed by the update (pinned, checked); undone if it fails | installed per version (`versions/<commit>/venv`) |
 | tools (tool sources) | Tool sources → Update, or the nightly update | from the lab's server |
 | `macos/launcher/`, `scripts/build_app.sh`, the server app's Python | **build the server app again** | — |
-| the client repository (`src-tauri/`, `ui/`), its Python (`scripts/fetch-python.*`), `SHELL_API` | — | **build the installers again** |
+| the client repository (`src-tauri/`, `ui/`), its Python (`scripts/fetch-python.*`), `SHELL_API` | — | **build the installers again**, and sign them for the apps' own update (`scripts/update-feed.sh` there; from app 0.8.0 each installed app offers it, else installed by hand) |
 
 **Watch for:** a package in the lock file with no wheel for the apps' Python (3.12) on macOS arm64/x86_64 or Windows
 x64 — the server's update is undone, a client keeps its old version; a change to the client contract (docs/CLIENT.md)
-— raise `SHELL_API` in both repositories, and a client whose app is too old keeps its last version and asks for the
-newer installer; a newer Python for the code (`requires-python`, new syntax) — both apps must be built again first.
+— raise `SHELL_API` in both repositories, and a client whose app is too old keeps its last version and offers the
+newer app (or asks for the installer, when no signed one is out); a newer Python for the code (`requires-python`, new syntax) — both apps must be built again first.
 A Windows *server* runs in Docker (DEPLOY_WINDOWS.md): its image is built from the code, so every update there is
 `git pull`, `docker build`, `docker compose up -d`.
