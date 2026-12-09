@@ -21,6 +21,22 @@ def test_local_edits_block_a_switch(monkeypatch):
     r = updater.switch("time-machine")
     assert r["ok"] is False and "changed on this machine" in r["steps"][0]["name"]
     assert not any(a[0] in ("checkout", "fetch") for a in calls)
+    # while another update runs (the nightly one, say), a second one is refused, not run alongside it
+    import threading
+
+    held, release = threading.Event(), threading.Event()
+
+    def holder():
+        with updater._CHANGING:
+            held.set()
+            release.wait(5)
+
+    threading.Thread(target=holder).start()
+    held.wait(5)
+    calls.clear()
+    r = updater.sync()
+    release.set()
+    assert r["ok"] is False and r["steps"][0]["name"] == updater.BUSY_STEP and not calls
 
 
 def test_chosen_branch_is_followed(monkeypatch, tmp_path):

@@ -35,6 +35,7 @@ from typing import Any, Callable
 
 from .config import HOME, ROOT, settings
 from .errors import ToolError
+from .fileio import write_json_atomic
 
 FORMAT = 1
 STATE_FILE = "lab.json"
@@ -434,20 +435,39 @@ def state_file(data_path: Path | None = None) -> Path:
     return (data_path or settings.data_path) / STATE_FILE
 
 
-def read_state(data_path: Path | None = None) -> dict:
+def _read_json(f: Path) -> dict | None:
+    """The file's dict; {} when there is no file; None when it is there but can't be read (damaged)."""
     try:
-        d = json.loads(state_file(data_path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return {}
-    return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def read_state(data_path: Path | None = None) -> dict:
+    """lab.json. A damaged one (a full disk, a copy cut short) never makes a set-up server look new — that would lead
+    to the setup page and apply the lab file over the lab's settings: the copy kept before the last change is read
+    instead, and without one the server counts as set up (and says so in its log)."""
+    f = state_file(data_path)
+    d = _read_json(f)
+    if d is not None:
+        return d
+    kept = _read_json(f.with_name(f.name + ".previous"))
+    if kept:
+        print(f"lab setup: {f} can't be read; using the copy kept before its last change", flush=True)
+        return kept
+    print(f"lab setup: {f} can't be read; the server stays set up (fix or restore the file)", flush=True)
+    return {"state": "set_up", "damaged": True}
 
 
 def write_state(d: dict, data_path: Path | None = None) -> dict:
     f = state_file(data_path)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"format": FORMAT, **d}, indent=1, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(f)
+    have = _read_json(f)
+    if have:  # the last good one is kept beside it (read if this one is ever damaged)
+        write_json_atomic(f.with_name(f.name + ".previous"), have)
+    write_json_atomic(f, {"format": FORMAT, **d})
     return read_state(data_path)
 
 

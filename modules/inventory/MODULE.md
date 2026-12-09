@@ -50,12 +50,16 @@ The lab's reagent and consumables inventories:
 - **Labels:** the portion labels use the base's label printer (`mister_plis/labels.py`). Its layout options (a
   category letter in a square, a large number on the right, GHS pictograms) are generic, so the renderer stayed in
   the base; this module only fills them in.
-- **The sync's merge** (`_sync`, `_resolve`, `_merge_workbook`): the network (fetch, push of the merge's commit) runs
+- **The sync's merge** (`_sync_now` → `_sync_start`, `_take_in`, `_send`; `_resolve`, `_merge_workbook` →
+  `_combine`, `_write_merged`): the network (fetch, push of the merge's commit) runs
   outside the inventory's lock, one sync at a time. A merge that fails half-way is aborted, never left for the next
   save to conclude; nothing is saved while `.git/MERGE_HEAD` exists, and a sync undoes a stale one first. Workbooks
   are merged cell by cell; a row added on both sides under one number: the one added here gets the next free number,
-  its notes follow it and a note tells the lab (a label may be printed); a row deleted on GitHub and changed here, or a
-  cell of a column GitHub removed, is a clash. `info/*.json` are merged by status and conversation (both sides' messages kept; a person's reply after the agent's last message opens the note again, else "done" wins; both remarks kept),
+  its notes follow it and a note tells the lab (a label may be printed). A clash — the same cell changed differently
+  on both sides (say the agent on GitHub and a person here), a row deleted on GitHub and changed here, a cell of a
+  column GitHub removed — never stops the sync: GitHub's version is kept, and a note from MISTER PLIS about that row
+  (`_clash_notes`, status `new`) lists each cell, the value kept and the value that was here, so nothing is lost and
+  the lab and the agent see it. `info/*.json` are merged by status and conversation (both sides' messages kept; a person's reply after the agent's last message opens the note again, else "done" wins; both remarks kept; a note deleted on one side and changed on the other is kept, with its files),
   `mister_plis*.json` key by key (GitHub's, with the settings changed here put back); any other file in conflict
   stops the sync with its own message. Merged cells are unmerged where a value is written; a blank header cell is
   left out without moving the other columns. A failing sync, or changes waiting unsent over 30 minutes, show as a

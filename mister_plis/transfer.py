@@ -24,7 +24,6 @@ can still come in through its backup folder (Jobs & results → Import from back
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -35,6 +34,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .errors import ToolError
+from .fileio import sha256_of as _sha256
 
 FORMAT = "mister-plis-transfer"
 VERSION = 1
@@ -48,12 +48,6 @@ CHUNK = 1 << 20
 REBUILT = {"index.json"}
 
 
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(CHUNK), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 def _skipped(rel: Path) -> bool:

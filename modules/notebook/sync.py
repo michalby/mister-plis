@@ -24,25 +24,17 @@ def shown_files(nb) -> list[str]:
 
 
 def snapshot(nb):
-    import io
-    import tarfile
-    import time
+    from mister_plis.sync.server import tar_file
 
     rev = revision(nb)
     if not rev:
         return None
     mark = json.dumps({"commit": nb._commit(), "folders": nb.folders()}, ensure_ascii=False).encode("utf-8")
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        info = tarfile.TarInfo(nb.COPY_MARK)
-        info.size, info.mtime = len(mark), int(time.time())
-        tar.addfile(info, io.BytesIO(mark))
-        for rel in shown_files(nb):
-            tar.add(nb.vault / rel, arcname=rel, recursive=False)
-    return rev, buf.getvalue()
+    # written to a temporary file (a vault with many pictures is never held in memory); the server sends and removes it
+    return rev, tar_file(nb.vault, skip=(), extra={nb.COPY_MARK: mark}, files=shown_files(nb))
 
 
-def apply_snapshot(nb, rev: str, data: bytes) -> None:
+def apply_snapshot(nb, rev: str, data) -> None:
     from mister_plis.sync.server import untar_into
 
     untar_into(data, nb.vault)

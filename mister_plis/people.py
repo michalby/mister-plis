@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from .errors import ToolError
+from .fileio import write_json_atomic
 from .jobs import clean_text
 
 
@@ -48,10 +49,7 @@ class People:
             self._save()
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"merged": self._merged, "log": self.log[-500:]}, indent=1, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        write_json_atomic(self.path, {"merged": self._merged, "log": self.log[-500:]})
 
     def merge(self, old: str, into: str, by: str = "") -> tuple[str, str]:
         """Remember that ``old`` is now ``into``; returns both, cleaned. The caller renames the stored records."""

@@ -4,6 +4,41 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.46.0 — 2026-12-09
+
+- **The lab's settings are copied to the backup folder once a day** (`<backup>/MISTER PLIS settings/`, the newest 14),
+  so they outlive the server's disk. Never the accounts' passwords nor the tokens.
+- **A damaged `lab.json` no longer sends a set-up server back to the setup page** (where the lab file would be applied
+  over the lab's settings): the copy kept before its last change is read instead. Settings files are now written
+  safely everywhere (flushed to the disk, a unique temporary file), so a power cut leaves the old or the new one.
+- **One update at a time:** a manual update, a branch switch, going back and the nightly update no longer run git and
+  pip at once. A restart stops the jobs' processes first, so none keeps running without a server, and the nightly
+  update waits for a job that started while it installed packages.
+- **Inventory: a cell changed differently on GitHub and here no longer stops the sync** (nor one changed here in a row
+  or column removed on GitHub): GitHub's value is kept, and a note from the lab about that row lists the value kept
+  and the one from here.
+- **Inventory: a note deleted on one side and changed on the other** (a reply, the agent's question) is kept, with its
+  files, instead of being dropped.
+- **Inventory: "copy for an agent" shows the agent's questions,** whether a note waits for an answer, and the older
+  `agent_note`.
+- **Inventory: a new lab's workbooks have the columns an inventory agent uses** (PubChem identity,
+  `ghs_hazard_statements` / `ghs_source` / `ghs_verified`, five producer slots with lot and bottle dates,
+  `name_check_notes`, `supplier_findings`, `agent_log`; consumables get `agent_log`). The pictogram column is now
+  `ghs09_environmental`; older workbooks' `ghs09_environment` still works.
+- **Computers: tools and the modules' data are downloaded to disk, not held in memory,** on the server and the
+  computer (a notebook with many pictures no longer needs hundreds of MB of RAM). A tool source's copy leaves out
+  local environments and caches (`.venv`, `.pytest_cache`, `node_modules`…).
+- **Computers: the Lab server page warns when the connection isn't encrypted** (http to another computer, outside
+  Tailscale).
+- **Computers:** one computer's large upload no longer holds up the others'; a job sent twice at once (after a lost
+  answer) no longer fails with a spurious error; a switch of a copy cut short keeps the old copy.
+- **Tool sources:** an address with a token in it is refused (it would be kept and shown), and a source that isn't
+  trusted can't be added by its `git@` address (it would use the server's SSH keys).
+- **Old-format (v0) backups:** importing one never follows a link out of it.
+- **Mac service (`install_service.sh`):** the log is set aside once it passes 20 MB; a folder name with `&` or `<`
+  works. **Docker:** the health check follows `MISTER_PLIS_PORT`. **Releases:** the feed names the image by its
+  registry digest (`IMAGE_REPO=…`), never a local tag.
+
 ## 0.45.3 — 2026-12-09
 
 - **A reply the inventory agent never saw opens the note again,** even when the agent closed the note later by its

@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from .fileio import write_json_atomic
 from .jobformat import JOB_FILE, V0_FILE, read_job, record_file, to_v1
 
 INDEX = "index.json"
@@ -50,10 +51,8 @@ def result_names(outputs: list) -> list[str]:
 
 
 def write_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, default=str), encoding="utf-8")
-    tmp.replace(path)
+    # written often (a running job's record): not flushed to the disk each time
+    write_json_atomic(path, data, indent=None, sync=False, default=str)
 
 
 def make_row(rec: dict, mtime: float) -> dict:

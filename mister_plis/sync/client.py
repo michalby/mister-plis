@@ -104,6 +104,22 @@ def clean_address(text: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def plain_http(address: str) -> bool:
+    """An address whose traffic (the device's token, the tools a client runs) anyone on the way could read or change:
+    http to another computer, outside a VPN that encrypts it (Tailscale: *.ts.net, 100.64.0.0/10)."""
+    import ipaddress
+
+    parts = urlsplit(address or "")
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "http" or not host or host == "localhost" or host.endswith((".ts.net", ".localhost")):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return not (ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10"))
+
+
 class SyncClient:
     def __init__(self, data_path: Path, secrets_path: Path, jobs, *, connect: Callable = http_connect,
                  interval: float = INTERVAL):
@@ -368,7 +384,8 @@ class SyncClient:
         except Exception:  # noqa: BLE001 - a module's trouble doesn't break the status line
             conflicts = 0
         conflicts += sum(1 for i in queue if i["kind"] in ("label", "change") and i["state"] in ("failed", "refused", "conflict"))
-        return {"paired": self.paired, "server": st["server"].get("address", ""), "lab_name": st["server"].get("lab_name", ""),
+        return {"paired": self.paired, "server": st["server"].get("address", ""),
+                "plain_http": plain_http(st["server"].get("address", "")), "lab_name": st["server"].get("lab_name", ""),
                 "person": st["person"].get("name", ""), "device": st["device"].get("name", ""),
                 "last_sync": st["last_sync"], "last_ok": st["last_ok"], "last_error": st["last_error"],
                 "offline": bool(st["offline_why"]), "offline_why": st["offline_why"],
@@ -702,6 +719,31 @@ class SyncClient:
         except Exception as e:
             raise Offline(str(e)) from e
 
+    def _archive(self, c, path: str, **kw):
+        """GET an archive (a tool source, a module's data) into a temporary file beside the client's data, streamed
+        (never held in memory). → (the file, the response's headers), or (None, headers) when the server answered
+        with JSON instead (nothing new). The caller removes the file."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        dest = self.dir / f".download-{secrets.token_hex(6)}.tar.gz"
+        try:
+            with c.stream("GET", PREFIX + path, **kw) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    self._answer(r)
+                if r.headers.get("content-type", "").startswith("application/json"):
+                    r.read()
+                    return None, r.headers
+                with dest.open("wb") as f:
+                    for chunk in r.iter_bytes():
+                        f.write(chunk)
+                return dest, r.headers
+        except ToolError:
+            dest.unlink(missing_ok=True)
+            raise
+        except Exception as e:
+            dest.unlink(missing_ok=True)
+            raise Offline(str(e)) from e
+
     # ---- keeping the client's share small ----
     def retention(self) -> int:
         """Keep the newest ``keep_jobs`` jobs and at most ``keep_gb``; never a job the server hasn't received, one
@@ -782,14 +824,14 @@ class SyncClient:
                 continue
             names.add(name)
             if versions.get(name) != s.get("version") or not (self.tools_dir / name).is_dir():
+                archive, _ = self._archive(c, f"/tools/{name}.tar.gz")
                 try:
-                    r = c.request("GET", f"{PREFIX}/tools/{name}.tar.gz")
-                except Exception as e:
-                    raise Offline(str(e)) from e
-                if r.status_code >= 400:
-                    self._answer(r)
-                self.tools_dir.mkdir(parents=True, exist_ok=True)
-                untar_into(r.content, self.tools_dir / name)
+                    self.tools_dir.mkdir(parents=True, exist_ok=True)
+                    if archive is not None:
+                        untar_into(archive, self.tools_dir / name)
+                finally:
+                    if archive is not None:
+                        archive.unlink(missing_ok=True)
                 versions[name] = s.get("version")
                 changed = True
             if not s.get("requirements") or s["requirements"] == reqs.get(name):
@@ -890,16 +932,14 @@ class SyncClient:
                 continue
             if there.get("revision") and there["revision"] == have.get(mid):
                 continue
-            try:
-                r = c.request("GET", f"{PREFIX}/modules/{mid}/snapshot", params={"have": have.get(mid, "")})
-            except Exception as e:
-                raise Offline(str(e)) from e
-            if r.status_code >= 400:
-                self._answer(r)
-            if r.headers.get("content-type", "").startswith("application/json"):
+            archive, headers = self._archive(c, f"/modules/{mid}/snapshot", params={"have": have.get(mid, "")})
+            if archive is None:
                 continue  # the same, or nothing there yet
-            rev = unquote(r.headers.get("x-revision", ""))  # percent-encoded by the server (a header is Latin-1 only)
-            spec.apply_snapshot(service, rev, r.content)
+            rev = unquote(headers.get("x-revision", ""))  # percent-encoded by the server (a header is Latin-1 only)
+            try:
+                spec.apply_snapshot(service, rev, archive)
+            finally:
+                archive.unlink(missing_ok=True)
             have[mid] = rev
         self.update(modules=have)
 

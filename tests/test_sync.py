@@ -257,6 +257,7 @@ def test_the_computers_own_routes(computer, server, client, client_app):
     assert client.get("/sync").status_code == 200
     st = client.get("/api/client/status").json()
     assert st["conflicts"] == 0 and st["queued"] == 0 and not st["offline"] and not st["held"]
+    assert st["plain_http"]  # http to another computer: the page says it isn't encrypted
     assert client.post("/api/client/unpair", json={}).json()["paired"] is False
 
 
@@ -273,6 +274,35 @@ def test_the_computer_gets_the_servers_tools(computer, server):
     changed.clear()
     computer.sync_once()
     assert not changed  # the same versions: nothing fetched again
+
+
+def test_an_archive_leaves_out_local_environments_and_a_cut_switch_keeps_the_old_copy(tmp_path):
+    from mister_plis.sync.client import plain_http
+    from mister_plis.sync.server import tar_file, untar_into
+
+    src = tmp_path / "src"
+    (src / "pkg").mkdir(parents=True)
+    (src / "pkg" / "tool.py").write_text("x = 1")
+    for junk in (".venv/lib/big.so", ".pytest_cache/v", "pkg/__pycache__/tool.pyc"):
+        (src / junk).parent.mkdir(parents=True, exist_ok=True)
+        (src / junk).write_text("junk")
+    (src / "link").symlink_to(tmp_path)
+    archive = tar_file(src)
+    dest = tmp_path / "copy"
+    untar_into(archive, dest)
+    archive.unlink()
+    assert sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()) == ["pkg/tool.py"]
+    # a switch cut short (the old copy moved aside, the new one not yet in): the old copy is put back, never removed
+    dest.rename(tmp_path / "copy.sync-old")
+    import tarfile
+
+    try:
+        untar_into(b"not a tar", dest)
+    except tarfile.TarError:
+        pass
+    assert (dest / "pkg" / "tool.py").is_file()
+    assert [plain_http(a) for a in ("http://192.168.1.20:8000", "https://lab.example", "http://127.0.0.1:8000",
+                                    "http://lab.tail1234.ts.net", "http://100.101.102.103")] == [True, False, False, False, False]
 
 
 def test_a_tool_the_lab_runs_on_the_server_waits_on_the_computer_then_comes_back(computer, server, client):
@@ -432,7 +462,7 @@ def test_a_module_whose_revision_names_polish_folders_reaches_the_computer(compu
     rev = "abc123:Protokoły/Metody,Protokoły/Odczynniki"
     got = {}
     spec = SyncSpec(revision=lambda s: rev, snapshot=lambda s: (rev, b"data"),
-                    apply_snapshot=lambda s, r, data: got.update(rev=r, data=data))
+                    apply_snapshot=lambda s, r, data: got.update(rev=r, data=data.read_bytes()))
     specs = SimpleNamespace(sync_specs=lambda: [("notes", spec, None)])
     monkeypatch.setattr(server.sync_svc, "modules", specs)
     computer.modules = specs
@@ -440,6 +470,7 @@ def test_a_module_whose_revision_names_polish_folders_reaches_the_computer(compu
     r = computer.sync_once()
     assert r["ok"], r
     assert got == {"rev": rev, "data": b"data"} and computer.state()["modules"] == {"notes": rev}
+    assert not list(computer.dir.glob(".download-*"))  # the archive is fetched to disk, then removed
     assert computer.state()["server"]["version"]  # what the server runs is known (the app follows it)
 
 

@@ -216,7 +216,8 @@ Its fields are in **Settings → Reagents & consumables → Consumables: fields*
 Every change made here edits the workbook in place (formatting, drop-down lists and the other sheets kept), rewrites the
 CSV copy next to it, and is one commit by whoever made it, sent to GitHub about 20 s later. **Sync** (Settings → Reagents & consumables; by hand or every
 15 min / 1 h / 4 h) merges GitHub's changes in: two edits of the workbook are combined cell by cell, by `label_no` and
-column; only the same cell changed differently on both sides stops the sync, and those cells are named. Two reagents
+column; where the same cell was changed differently on both sides, GitHub's value is kept and a note about that row
+(in the lab's notes) lists the value kept and the one from here, so nothing is lost and the sync carries on. Two reagents
 added at once here and on GitHub get different numbers (the one added here is renumbered, and the page says so). A sync
 that breaks half-way is undone, and the Reagents and Consumables pages say when the sync is failing. Nothing is ever
 forced. The server's token needs *Contents: Read and write* on the inventory repository.

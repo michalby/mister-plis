@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path, PurePosixPath
+
+from ..fileio import sha256_of as sha256
 
 FORMAT = "mister-plis-sync-manifest"
 VERSION = 1
@@ -12,12 +13,6 @@ SKIP_TOP = {"job.json", "meta.json", "tmp"}
 PARTS = ("out", "inputs", "tables")  # the folders a job's files may be in
 
 
-def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def build(folder: Path, job_id: str) -> dict:

@@ -47,7 +47,7 @@ ENV HOME=/home/misterplis \
 VOLUME ["/srv/mister-plis", "/storage", "/backup"]
 EXPOSE 8000 8001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/version', timeout=3)"
+  CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/version' % os.environ.get('MISTER_PLIS_PORT', '8000'), timeout=3)"
 
 # starts as root only to give the volumes Docker made to misterplis, then runs as misterplis (deploy/docker-entrypoint.sh)
 COPY deploy/docker-entrypoint.sh /usr/local/bin/mister-plis-entrypoint

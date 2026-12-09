@@ -14,6 +14,8 @@ import threading
 import time
 from pathlib import Path
 
+from ..fileio import write_atomic
+
 KEEP = 50_000
 COMPACT_AT = 80_000
 
@@ -63,9 +65,7 @@ class Journal:
 
     def _compact(self, entries: list[dict]) -> None:
         kept = entries[-KEEP:]
-        tmp = self.file.with_suffix(".tmp")
-        tmp.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in kept), encoding="utf-8")
-        tmp.replace(self.file)
+        write_atomic(self.file, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in kept))
         self._entries = kept
         self.floor = kept[0]["seq"] - 1
 

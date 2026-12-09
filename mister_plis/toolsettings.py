@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import ToolError
+from .fileio import write_json_atomic
 
 FORMAT = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
@@ -76,11 +77,7 @@ def save(tool, raw: dict, by: str = "") -> dict[str, Any]:
     if errors:
         raise ToolError("\n".join(errors))
     path = _file(tool.id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"format": FORMAT, "values": new, "changed_by": by, "changed_at": time.time()}, indent=1,
-                              ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    write_json_atomic(path, {"format": FORMAT, "values": new, "changed_by": by, "changed_at": time.time()})
     return values(tool)
 
 

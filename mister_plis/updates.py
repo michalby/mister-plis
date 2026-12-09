@@ -205,6 +205,46 @@ def make_snapshot(reason: str, module_storage: list[str] | None = None) -> dict:
     return r
 
 
+SETTINGS_IN_BACKUP = "MISTER PLIS settings"  # in the backup folder (the NAS): copies of the lab's settings
+KEEP_IN_BACKUP = 14
+SETTINGS_EVERY = 24 * 3600
+
+
+def copy_settings_to_backup(backup_dir: str | Path, module_storage: list[str] | None = None,
+                            now: float | None = None) -> dict | None:
+    """Once a day, a copy of the lab's settings (as a snapshot: people, lab settings, modules' settings; never the
+    accounts' file nor the secrets) into ``<backup folder>/MISTER PLIS settings/``, the newest KEEP_IN_BACKUP kept: the
+    settings then survive the server's disk (copied into a server's snapshots/ folder, one is listed with its snapshots
+    and brought back like them). Returns what was
+    copied, or None when the last copy is less than a day old."""
+    from . import transfer
+
+    now = time.time() if now is None else now
+    root = Path(backup_dir) / SETTINGS_IN_BACKUP
+    have = _settings_copies(root)
+    if have and now - have[0]["created"] < SETTINGS_EVERY:
+        return None
+    root.mkdir(parents=True, exist_ok=True)
+    name = f"{datetime.fromtimestamp(now):%Y-%m-%d %H%M%S} settings"
+    r = transfer.export(str(root), settings.data_path, settings.storage_path, module_storage or [], settings_only=True,
+                        name=name, version=__version__, commit=updater.RUNNING.get("commit", ""))
+    for old in _settings_copies(root)[KEEP_IN_BACKUP:]:
+        shutil.rmtree(old["path"], ignore_errors=True)
+    return r
+
+
+def _settings_copies(root: Path) -> list[dict]:
+    out = []
+    for d in root.iterdir() if root.is_dir() else []:
+        try:
+            m = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(m, dict) and m.get("kind") == "settings":
+            out.append({"name": d.name, "path": str(d), "created": float(m.get("created") or 0)})
+    return sorted(out, key=lambda s: s["created"], reverse=True)
+
+
 def list_snapshots() -> list[dict]:
     """The snapshots, newest first: {"name", "path", "created", "version", "files"}."""
     root = snapshots_path()

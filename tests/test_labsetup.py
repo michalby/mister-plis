@@ -61,6 +61,13 @@ def test_a_server_from_before_lab_files_counts_as_set_up(tmp_path):
     assert not labsetup.migrate(new) and labsetup.is_new(new)
     assert labsetup.migrate(old) and not labsetup.is_new(old) and labsetup.read_state(old)["from"] == "migrated"
     assert not labsetup.migrate(done) and labsetup.read_state(done)["state"] == "skipped"
+    # a damaged lab.json (a full disk, a copy cut short) never sends a set-up server back to the setup page
+    labsetup.write_state({"state": "set_up", "instance": {"id": "abc"}}, done)
+    labsetup.write_state({"state": "set_up", "instance": {"id": "abc"}, "by": "Ola"}, done)
+    (done / "lab.json").write_text('{"format": 1, "sta', encoding="utf-8")
+    assert not labsetup.is_new(done) and labsetup.read_state(done)["instance"]["id"] == "abc"  # the copy kept before
+    (done / "lab.json.previous").unlink()
+    assert not labsetup.is_new(done)
 
 
 def _git(cwd, *args):

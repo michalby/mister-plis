@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-
 from test_backup import _downloads, _run
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -104,6 +103,10 @@ def test_old_backups_are_brought_back_too(client, backup_dir):
     rows = client.get("/api/backup/catalogue?rescan=1").json()["rows"]
     old = {r["id"]: r for r in rows if r["format"] == 0}
     assert set(old) == {JOB_A, JOB_B}
+    # a link planted in an old backup (to the server's secrets, say) is never followed into the job
+    secret = backup_dir.parent / "secret.txt"
+    secret.write_text("token")
+    (Path(old[JOB_B]["folder"]) / "planted.txt").symlink_to(secret)
     try:
         r = client.post("/api/jobs/import", json={"folders": [old[JOB_A]["folder"], old[JOB_B]["folder"]]}).json()
         assert sorted(r["imported"]) == [JOB_A, JOB_B] and not r["errors"]

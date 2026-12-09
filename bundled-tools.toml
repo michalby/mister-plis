@@ -5,7 +5,7 @@
 # Tools), and a tool source of the same name stands in for one. Their packages must be MISTER PLIS's own
 # (requirements.txt): a bundled source's requirements aren't installed separately.
 #
-# The basic tools (docs/PUBLISHING.md §5): Solution & dilution, Plate assay, Colorimetric assay, Assay reagents. The commit is the pin:
+# The basic tools (docs/ADDING_TOOLS.md, mister-plis-basic-tools): Solution & dilution, Plate assay, Colorimetric assay, Assay reagents. The commit is the pin:
 # fetched by it, whatever the tag points at (the tag is the version shown on Settings → Tools).
 [[source]]
 name = "basic"

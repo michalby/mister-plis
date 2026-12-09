@@ -13,10 +13,36 @@ from pathlib import Path
 
 from . import gitutil
 from .config import ROOT, settings
-
+from .fileio import write_json_atomic
 
 # git commands that reach the code's repository: they may use the instance's tokens (Settings → GitHub access)
 _NETWORK = {"fetch", "pull", "ls-remote"}
+
+
+# one change of the code at a time: a manual update, a branch switch, going back and the nightly update would otherwise
+# run git and pip in the same checkout and environment at once (re-entrant: an update may switch the branch itself)
+_CHANGING = threading.RLock()
+BUSY_STEP = "Another update of this server is running — try again once it has finished."
+
+
+def _one_at_a_time(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        if not _CHANGING.acquire(blocking=False):
+            return {"ok": False, "changed": False, "steps": [{"name": BUSY_STEP, "ok": False, "output": ""}]}
+        try:
+            return fn(*a, **kw)
+        finally:
+            _CHANGING.release()
+
+    return wrapper
+
+
+# called (each, errors ignored) just before the process is replaced: the jobs' own processes are stopped (app.py), so
+# none keeps running without a server, writing into a folder the new process marks "interrupted"
+before_restart: list = []
 
 
 def git(*args: str, timeout: float = 60) -> tuple[int, str]:
@@ -155,6 +181,7 @@ def check() -> dict:
     return st
 
 
+@_one_at_a_time
 def sync() -> dict:
     """Pull the latest code. Returns a step log; the caller schedules the restart."""
     steps: list[dict] = []
@@ -270,10 +297,7 @@ def _good_file() -> Path:
 
 def _write(f: Path, d: dict) -> None:
     try:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name(f.name + ".tmp")
-        tmp.write_text(json.dumps(d), encoding="utf-8")
-        tmp.replace(f)
+        write_json_atomic(f, d, indent=None)
     except OSError:
         pass
 
@@ -328,6 +352,7 @@ def _too_old(rev: str) -> list[dict] | None:
              "ok": False, "output": ", ".join(too_new)}]
 
 
+@_one_at_a_time
 def go_back(to: str = "") -> dict:
     """Put the code back to ``to`` (default: the commit before the last update), the way an update brings new code:
     refused over local edits, packages installed, checked that it starts. The caller restarts."""
@@ -402,6 +427,7 @@ def branches() -> dict:
             "pinned": settings.git_branch, "branches": names}
 
 
+@_one_at_a_time
 def switch(branch: str, remember: bool = True) -> dict:
     """Check out another branch from GitHub (refuses when files were edited on this machine). The caller restarts.
     ``remember``: the branch is this server's own choice from now on (Run another branch); a move to the update
@@ -434,9 +460,7 @@ def switch(branch: str, remember: bool = True) -> dict:
     if code != 0:
         return {"ok": False, "steps": steps}
     if remember:
-        f = _choice_file()
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"branch": branch, "switched": time.time()}), encoding="utf-8")
+        _write(_choice_file(), {"branch": branch, "switched": time.time()})
     return _finish(old, steps)
 
 
@@ -536,6 +560,11 @@ def _on_windows() -> bool:
 
 def _restart_now() -> None:
     """Start this server again (same command line), the way this system and installation allow."""
+    for stop in before_restart:
+        try:
+            stop()
+        except Exception as e:  # noqa: BLE001 - the restart goes on
+            print(f"before the restart: {e}", file=sys.stderr)
     sys.stdout.flush()
     sys.stderr.flush()
     command = [sys.executable, "-m", "mister_plis", *sys.argv[1:]]

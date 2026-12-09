@@ -36,6 +36,7 @@ from typing import Callable
 from PIL import Image, ImageDraw, ImageFont
 
 from .errors import ToolError
+from .fileio import write_atomic, write_json_atomic
 
 PKG = Path(__file__).resolve().parent
 LOGO_FILE = "label_logo.png"  # in the data folder: the lab's logo, if it has one
@@ -483,10 +484,7 @@ class Printer:
             return
         png = value if isinstance(value, bytes) else logo_from_data_url(str(value))
         png = check_logo(png)
-        self.logo_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.logo_file.with_suffix(".tmp")
-        tmp.write_bytes(png)
-        tmp.replace(self.logo_file)
+        write_atomic(self.logo_file, png)
 
     def keep_old_logo(self, old: Callable[[], bytes | None]) -> bool:
         """Once, for a server that printed labels before labs chose their own logo (its label_printer.json has no
@@ -532,12 +530,9 @@ class Printer:
         return s
 
     def _write(self, s: PrinterSettings) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
         # "logo": whether the lab has one (the picture is label_logo.png); its presence also says the old logo's
         # question (keep_old_logo) has been answered
-        tmp.write_text(json.dumps(asdict(s) | {"logo": self.logo_file.exists()}, indent=1), encoding="utf-8")
-        tmp.replace(self.file)
+        write_json_atomic(self.file, asdict(s) | {"logo": self.logo_file.exists()})
 
     def info(self) -> dict:
         logo = self.logo_file.stat().st_mtime_ns if self.logo_file.exists() else 0

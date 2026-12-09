@@ -9,7 +9,6 @@ deleted. Nothing is moved while a job is running.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import secrets
@@ -21,6 +20,8 @@ from pathlib import Path
 
 from .config import ROOT, settings
 from .errors import ToolError
+from .fileio import sha256_of as _sha256
+from .fileio import write_json_atomic
 
 MOVED = ("jobs", "tool-data")  # what a move takes along
 _move_lock = threading.Lock()  # one move at a time
@@ -102,12 +103,6 @@ def _looks_like_network(path: Path) -> bool:
         return False
 
 
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _git_lock(rel: str) -> bool:
@@ -197,11 +192,8 @@ def _choose(text: str, move: bool, backup_dir: str, by: str, extra: tuple) -> di
             for d in done:  # the copies made so far (the originals are untouched): a new try starts clean
                 shutil.rmtree(d, ignore_errors=True)
             raise
-    tmp = choice_file().with_suffix(".tmp")
-    tmp.parent.mkdir(parents=True, exist_ok=True)
-    tmp.write_text(json.dumps({"dir": str(new), "chosen_at": time.time(), "by": by, "previous": str(old), "moved": bool(move)},
-                              ensure_ascii=False), encoding="utf-8")
-    tmp.replace(choice_file())
+    write_json_atomic(choice_file(), {"dir": str(new), "chosen_at": time.time(), "by": by, "previous": str(old),
+                                      "moved": bool(move)}, indent=None)
     steps.append({"name": f"the storage folder is now {new}", "ok": True, "output": ""})
     if move:
         stamp = datetime.now().strftime("%Y-%m-%d")

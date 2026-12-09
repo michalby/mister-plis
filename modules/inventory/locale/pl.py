@@ -240,7 +240,7 @@ PL: dict[str, str] = {
     "The columns of the consumables workbook (consumables.xlsx, in the same repository). Their names are kept in its sheet “columns”. Visible: on the consumable's page and in the edit view. Quick: a filter at the top of the list. List: a column in the list by default (everyone can choose their own with Columns…). New columns are added in the workbook.": 'Kolumny skoroszytu materiałów (consumables.xlsx, w tym samym repozytorium). Ich nazwy są w arkuszu „columns”. Widoczne: na stronie materiału i w widoku edycji. Szybkie: filtr nad listą. Lista: domyślna kolumna listy (każdy może wybrać własne przyciskiem Kolumny…). Nowe kolumny dodaje się w skoroszycie.',
     "The columns of the inventory workbook. Their names are kept in its sheet “columns”. Visible: on the reagent's page and in the edit view. Quick: a filter at the top of the list. List: a column in the list by default (everyone can choose their own with Columns…). New columns are added in the workbook (see AGENTS.md in the repository).": 'Kolumny arkusza spisu. Ich nazwy są zapisane w arkuszu „columns”. Widoczne: na stronie odczynnika i w widoku edycji. Szybki: filtr nad listą. Lista: domyślna kolumna na liście (każdy może wybrać własne przyciskiem Kolumny…). Nowe kolumny dodaje się w arkuszu (zob. AGENTS.md w repozytorium).',
     'The first {n} are shown — narrow the search to see the rest.': 'Pokazano pierwsze {n} — zawęź wyszukiwanie, aby zobaczyć resztę.',
-    "The inventory is the lab's workbook in a GitHub repository. Every change made here is saved in it as a commit with your name, and sent to GitHub shortly after. Sync brings in what changed there: edits of different cells are merged; the same cell changed differently on both sides stops the sync and is named.": 'Spis to arkusz laboratorium w repozytorium na GitHubie. Każda zmiana wprowadzona tutaj zostaje w nim zapisana jako commit z Twoim imieniem i wkrótce wysłana na GitHuba. Synchronizacja pobiera zmiany stamtąd: zmiany w różnych komórkach są łączone; ta sama komórka zmieniona różnie po obu stronach zatrzymuje synchronizację i zostaje wskazana.',
+    "The inventory is the lab's workbook in a GitHub repository. Every change made here is saved in it as a commit with your name, and sent to GitHub shortly after. Sync brings in what changed there: edits of different cells are merged; when the same cell was changed differently on both sides, GitHub's value is kept and the one from here goes into a note from the lab.": 'Spis to arkusz laboratorium w repozytorium na GitHubie. Każda zmiana wprowadzona tutaj zostaje w nim zapisana jako commit z Twoim imieniem i wkrótce wysłana na GitHuba. Synchronizacja pobiera zmiany stamtąd: zmiany w różnych komórkach są łączone; gdy tę samą komórkę zmieniono różnie po obu stronach, zostaje wartość z GitHuba, a ta stąd trafia do uwagi z laboratorium.',
     "The inventory isn't here yet.": 'Spisu jeszcze tu nie ma.',
     "The inventory isn't here yet. Sync it with GitHub above first.": 'Spisu jeszcze tu nie ma. Najpierw zsynchronizuj go z GitHubem (wyżej).',
     "The inventory isn't here yet. Sync with GitHub first (Settings → Reagents & consumables).": 'Spisu jeszcze tu nie ma. Najpierw zsynchronizuj z GitHubem (Ustawienia → Odczynniki i materiały zużywalne).',
@@ -301,7 +301,7 @@ PL: dict[str, str] = {
     'Folder (git repository)': 'Folder (repozytorium git)',
     '{a} change(s) here not in the folder yet · {b} in the folder not here yet (at the last sync)': 'zmiany tutaj, których nie ma w folderze: {a} · zmiany w folderze, których tu nie ma: {b} (przy ostatniej synchronizacji)',
     'Reagents and consumables: inventory in a folder': 'Odczynniki i materiały: spis w folderze',
-    "The inventory is the lab's workbook in a git repository in a folder on this computer. Every change made here is saved as a commit with your name, and written into the folder shortly after (only if nobody has uncommitted edits there). Sync brings in what was committed in the folder: edits of different cells are merged; the same cell changed differently on both sides stops the sync and is named.": 'Spis to arkusz laboratorium w repozytorium git w folderze na tym komputerze. Każda zmiana wprowadzona tutaj zostaje zapisana jako commit z Twoim imieniem i wkrótce zapisana w folderze (tylko jeśli nikt nie ma tam niezatwierdzonych zmian). Synchronizacja pobiera to, co zatwierdzono w folderze: zmiany w różnych komórkach są łączone; ta sama komórka zmieniona różnie po obu stronach zatrzymuje synchronizację i zostaje wskazana.',
+    "The inventory is the lab's workbook in a git repository in a folder on this computer. Every change made here is saved as a commit with your name, and written into the folder shortly after (only if nobody has uncommitted edits there). Sync brings in what was committed in the folder: edits of different cells are merged; when the same cell was changed differently on both sides, the folder's value is kept and the one from here goes into a note from the lab.": 'Spis to arkusz laboratorium w repozytorium git w folderze na tym komputerze. Każda zmiana wprowadzona tutaj zostaje zapisana jako commit z Twoim imieniem i wkrótce zapisana w folderze (tylko jeśli nikt nie ma tam niezatwierdzonych zmian). Synchronizacja pobiera to, co zatwierdzono w folderze: zmiany w różnych komórkach są łączone; gdy tę samą komórkę zmieniono różnie po obu stronach, zostaje wartość z folderu, a ta stąd trafia do uwagi z laboratorium.',
     "Send the lab's changes to the folder": 'Zapisuj zmiany laboratorium w folderze',
     "On: each change is written into the folder within a minute. Off: the folder's changes come in, the lab's stay on this server. Nothing is ever forced.": 'Włączone: każda zmiana trafia do folderu w ciągu minuty. Wyłączone: zmiany z folderu są pobierane, a zmiany laboratorium zostają na tym serwerze. Nic nie jest wymuszane.',
     "merge the folder's changes": 'połącz zmiany z folderu',
@@ -403,25 +403,18 @@ PL: dict[str, str] = {
      "settings → Fine-grained tokens) → Repository access → add the reagents repository with Contents: Read and write."):
         ('GitHub nie pozwolił serwerowi użyć repozytorium odczynników. Na github.com edytuj token MISTER PLIS (Settings → '
          'Developer settings → Fine-grained tokens) → Repository access → dodaj repozytorium odczynników z Contents: Read and write.'),
-    ('The same cells were changed here and on GitHub, differently. Nothing was changed here. Fix them on GitHub (or here), '
-     'then sync again:'):
-        'Te same komórki zmieniono tutaj i na GitHubie, inaczej. Tutaj nic nie zmieniono. Popraw je na GitHubie (albo tutaj) i zsynchronizuj ponownie:',
-    ('The same cells were changed here and in the folder, differently. Nothing was changed here. Fix them in the folder (or '
-     'here), then sync again:'):
-        'Te same komórki zmieniono tutaj i w folderze, inaczej. Tutaj nic nie zmieniono. Popraw je w folderze (albo tutaj) i zsynchronizuj ponownie:',
     ('Other files were changed here and on GitHub, differently. Nothing was changed here. Fix them on GitHub (or here), '
      'then sync again:'):
         'Inne pliki zmieniono tutaj i na GitHubie, inaczej. Tutaj nic nie zmieniono. Popraw je na GitHubie (albo tutaj) i zsynchronizuj ponownie:',
     ('Other files were changed here and in the folder, differently. Nothing was changed here. Fix them in the folder (or '
      'here), then sync again:'):
         'Inne pliki zmieniono tutaj i w folderze, inaczej. Tutaj nic nie zmieniono. Popraw je w folderze (albo tutaj) i zsynchronizuj ponownie:',
-    '{key} {row}, {column}: here “{mine}”, on GitHub “{theirs}”': '{key} {row}, {column}: tutaj „{mine}”, na GitHubie „{theirs}”',
-    '{key} {row}, {column}: here “{mine}”, in the folder “{theirs}”': '{key} {row}, {column}: tutaj „{mine}”, w folderze „{theirs}”',
-    '{key} {row}: added on both sides, differently': '{key} {row}: dodany po obu stronach, inaczej',
-    '{key} {row}: deleted on GitHub, changed here': '{key} {row}: usunięty na GitHubie, zmieniony tutaj',
-    '{key} {row}: deleted in the folder, changed here': '{key} {row}: usunięty w folderze, zmieniony tutaj',
-    '{key} {row}, {column}: changed here, but the column was removed on GitHub': '{key} {row}, {column}: zmieniona tutaj, ale tę kolumnę usunięto na GitHubie',
-    '{key} {row}, {column}: changed here, but the column was removed in the folder': '{key} {row}, {column}: zmieniona tutaj, ale tę kolumnę usunięto w folderze',
+    ("{key} {row}: changed here and on GitHub, differently. GitHub's values were kept; the ones from here are in a note "
+     "from the lab."):
+        '{key} {row}: zmieniony tutaj i na GitHubie, inaczej. Zostały wartości z GitHuba; te stąd są w uwadze z laboratorium.',
+    ("{key} {row}: changed here and in the folder, differently. The folder's values were kept; the ones from here are in "
+     "a note from the lab."):
+        '{key} {row}: zmieniony tutaj i w folderze, inaczej. Zostały wartości z folderu; te stąd są w uwadze z laboratorium.',
     'a sync that had stopped half-way was undone': 'cofnięto synchronizację przerwaną w połowie',
     'Another sync is still running. Try again in a moment.': 'Trwa jeszcze inna synchronizacja. Spróbuj za chwilę.',
     'The merge failed, so nothing was changed here: {error}': 'Łączenie zmian się nie udało, więc tutaj nic nie zmieniono: {error}',
@@ -430,7 +423,9 @@ PL: dict[str, str] = {
         ('Synchronizacja z repozytorium przerwała się w połowie, więc teraz nie da się nic zapisać. Zsynchronizuj ponownie '
          '(Ustawienia → Odczynniki i materiały), a potem zapisz zmianę.'),
     '{path}: merged': '{path}: połączono',
-    '{path}: deleted': '{path}: usunięto',
+    '{path}: kept (deleted on one side, changed on the other)': '{path}: zachowano (usunięty po jednej stronie, zmieniony po drugiej)',
+    "{path}: changed on one side and deleted on the other, and can't be read.":
+        '{path}: zmieniony po jednej stronie i usunięty po drugiej, i nie da się go odczytać.',
     "{path}: merged; GitHub's kept for {keys}": '{path}: połączono; dla {keys} zostaje wersja z GitHuba',
     "{path}: merged; the folder's kept for {keys}": '{path}: połączono; dla {keys} zostaje wersja z folderu',
     ('{key} {old} “{name}”, added here, is now {key} {new}: another reagent was added on GitHub under {old} meanwhile. '

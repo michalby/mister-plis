@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .errors import ToolError
+from .fileio import write_json_atomic
 
 # kind → (label, hint); the dot colours are in app.css (.fb-kind-<kind>)
 KINDS = {
@@ -68,10 +69,7 @@ class FeedbackStore:
         return [i for i in items if isinstance(i, dict) and i.get("id")] if isinstance(items, list) else []
 
     def _write(self, items: list[dict]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(items, indent=1, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        write_json_atomic(self.path, items)
 
     def all(self) -> list[dict]:
         """Newest first."""

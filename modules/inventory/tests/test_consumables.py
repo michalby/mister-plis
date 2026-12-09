@@ -126,7 +126,7 @@ def test_sync_merges_both_workbooks(tmp_path):
     assert r["ok"], r
     assert cons.get("1")["storage_place"] == "mikroskop" and cons.get("2")["storage_place"] == "szuflada HPLC"
     assert {x["item_no"]: x["storage_place"] for x in _csv(cons)} == {"1": "mikroskop", "2": "szuflada HPLC"}
-    # the same cell changed differently: named, nothing changed here
+    # the same cell changed differently: GitHub's value kept, the one from here in a note about that consumable
     _git(other, "pull", "-q")
     wb = load_workbook(other / CXLSX)
     wb["consumables"].cell(row=2, column=hdr.index("storage_place") + 1).value = "szafa 1"
@@ -134,8 +134,8 @@ def test_sync_merges_both_workbooks(tmp_path):
     _git(other, "commit", "-qam", "coverslips moved"); _git(other, "push", "-q", "origin", "HEAD:main")
     cons.save({"storage_place": "szafa 2"}, user="Ola", rid="1")
     r = inv.sync("Ola")
-    assert not r["ok"] and "item_no 1, storage_place" in r["steps"][-1]["output"]
-    assert cons.get("1")["storage_place"] == "szafa 2"
+    assert r["ok"] and cons.get("1")["storage_place"] == "szafa 1", r
+    assert "storage_place: kept “szafa 1”; here it was “szafa 2”" in cons.infos("1")[0]["text"]
 
 
 # ---- pages and API ------------------------------------------------------------------------------

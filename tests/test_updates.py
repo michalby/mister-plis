@@ -199,6 +199,19 @@ def test_the_newest_five_snapshots_are_kept(tmp_path, monkeypatch):
     updates.restore_snapshot(have[-1]["name"])
     with pytest.raises(ToolError):
         updates.restore_snapshot("no such")
+    # the lab's backup folder gets a copy a day (the settings outlive this disk), the newest KEEP_IN_BACKUP of them
+    nas = tmp_path / "nas"
+    nas.mkdir()
+    import time as _time
+
+    t = _time.time()
+    assert updates.copy_settings_to_backup(nas, now=t)
+    assert updates.copy_settings_to_backup(nas, now=t + 3600) is None  # the same day: nothing new
+    for day in range(1, updates.KEEP_IN_BACKUP + 2):
+        updates.copy_settings_to_backup(nas, now=t + day * updates.SETTINGS_EVERY)
+    copies = list((nas / updates.SETTINGS_IN_BACKUP).iterdir())
+    assert len(copies) == updates.KEEP_IN_BACKUP
+    assert all((c / "data" / "lab_settings.json").is_file() and not (c / "data" / "accounts.json").exists() for c in copies)
 
 
 # ---- a signed release feed (mister_plis/releasekeys.py, docs/RELEASES.md) ---------------------------------------------

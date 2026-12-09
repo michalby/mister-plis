@@ -38,6 +38,7 @@ from pathlib import Path
 from . import credentials, gitutil
 from .config import ROOT, settings
 from .errors import ToolError
+from .fileio import write_json_atomic
 
 MANIFEST = "mister-plis-tools.toml"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
@@ -147,10 +148,7 @@ class ToolSources:
             d = self._stored()
             d = {k: v for k, v in d.items() if k in ("bundled_off", "catalogue", "on_server")}
             d = {"sources": items if items is not None else self.sources(), **d, **other}
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(self.file)
+            write_json_atomic(self.file, d)
 
     # ---- the tool sources that come with MISTER PLIS (bundled-tools/) ----
     def bundled(self) -> list[dict]:
@@ -452,9 +450,13 @@ class ToolSources:
         url, branch = str(url or "").strip(), str(branch or "main").strip() or "main"
         if not re.match(r"^(https://|file://|git@)", url):
             raise ToolError("Give the repository's address, e.g. https://github.com/someone/their-tools.git")
+        if re.match(r"^https?://[^/@]+@", url):  # it would be kept in tool_sources.json and shown on the page
+            raise ToolError("Leave the user name and token out of the address: the server uses its own GitHub token.")
         token = str(token or "").strip()
         if token and not credentials.repository(url):
             raise ToolError("A token works with an https address of one repository, e.g. https://github.com/someone/their-tools.git")
+        if url.startswith("git@") and not trusted:  # ssh would use the server's own keys for someone else's repository
+            raise ToolError("A source that isn't trusted is fetched over https (never with this server's SSH keys).")
         if not BRANCH.match(branch) or ".." in branch:
             raise ToolError("Not a branch name.")
         name = (name or re.sub(r"[^a-z0-9_]+", "_", Path(url.rstrip("/")).stem.lower()).strip("_") or "tools")[:30]

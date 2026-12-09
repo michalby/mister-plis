@@ -105,11 +105,12 @@ class SyncSpec:
     server's only: not loaded on a client) or "off". A module without a SyncSpec isn't loaded on a client either."""
 
     on_client: str = "copy"
-    # on the server: the data's current revision (cheap), and (revision, a .tar.gz of it) for a client
+    # on the server: the data's current revision (cheap), and (revision, a .tar.gz of it) for a client — its bytes,
+    # or a temporary file (Path, e.g. mister_plis.sync.server.tar_file) that is sent and then removed
     revision: Callable[[Any], str] | None = None
-    snapshot: Callable[[Any], tuple[str, bytes] | None] | None = None
-    # on a client: replace its copy with the server's (revision, .tar.gz)
-    apply_snapshot: Callable[[Any, str, bytes], None] | None = None
+    snapshot: Callable[[Any], tuple[str, bytes | Path] | None] | None = None
+    # on a client: replace its copy with the server's (revision, the .tar.gz as a file: untar_into takes it)
+    apply_snapshot: Callable[[Any, str, bytes | Path], None] | None = None
     # changes made on a client: there, the ones waiting to be sent ([{"id", …}]); on the server, apply them as the
     # person (service, ops, person) → [{"id", "status": "applied"|"conflict"|"refused", …}]; back on the client, what
     # became of them (service, results)

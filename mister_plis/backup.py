@@ -22,7 +22,6 @@ back into Jobs & results or Time Machine.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -31,11 +30,12 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
-from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 from .errors import ToolError
+from .fileio import sha256_of as _sha256
+from .fileio import write_json_atomic
 from .jobformat import to_v1
 from .jobs import Job, JobManager
 from .jobstore import write_json
@@ -89,12 +89,6 @@ def matches(job_id: str, q: str) -> bool:
     return bool(q) and (job_id == q or job_id.endswith("-" + q) or (len(q) >= 6 and q in job_id))
 
 
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _read_json(p: Path) -> dict:
@@ -104,6 +98,11 @@ def _read_json(p: Path) -> dict:
     except (OSError, ValueError):
         return {}
 
+
+
+def _links(folder: str, names: list[str]) -> list[str]:
+    """For copytree: leave out the links in ``folder``."""
+    return [n for n in names if (Path(folder) / n).is_symlink()]
 
 @dataclass
 class LabSettings:
@@ -424,10 +423,14 @@ class BackupCatalogue:
             raise ToolError("That folder is not a job's backup.")
         out = into / "out"
         out.mkdir(parents=True, exist_ok=True)
+        # a link (to the server's secrets, another lab's files) is never followed: only the backup's own files come in
         for p in folder.iterdir():
-            if p.name in BACKUP_INFO:
+            if p.name in BACKUP_INFO or p.is_symlink():
                 continue
-            (shutil.copytree if p.is_dir() else shutil.copy2)(p, out / p.name)
+            if p.is_dir():
+                shutil.copytree(p, out / p.name, symlinks=True, ignore=_links)
+            else:
+                shutil.copy2(p, out / p.name)
         meta = _read_json(folder / "job-info.json")
         if not meta.get("id"):  # a folder without its description: what the folder name says
             meta = {"id": row["id"], "tool_id": "", "tool_name": row["tool_name"], "user": row["person"],
@@ -498,10 +501,7 @@ class Backups:
                            services, names, upload)
 
     def _write(self, new: LabSettings) -> LabSettings:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(new), indent=1, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.file)
+        write_json_atomic(self.file, asdict(new))
         return new
 
     def update(self, backup_dir: str, after_days: int) -> LabSettings:

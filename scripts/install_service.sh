@@ -12,6 +12,11 @@ if [ ! -x "$ROOT/.venv/bin/python" ]; then
   echo "Run ./scripts/setup.sh first."; exit 1
 fi
 
+xml() { printf %s "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+XROOT=$(xml "$ROOT")
+# started through sh: the log is set aside once it passes 20 MB (at each start), then written to by the server
+START='cd "$1" && f=logs/server.log && if [ -f "$f" ] && [ "$(stat -f%z "$f")" -gt 20971520 ]; then mv -f "$f" "$f.1"; fi && exec .venv/bin/python -m mister_plis >>"$f" 2>&1'
+
 cat > "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -20,17 +25,17 @@ cat > "$PLIST" <<PLIST
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$ROOT/.venv/bin/python</string>
-    <string>-m</string>
-    <string>mister_plis</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>$(xml "$START")</string>
+    <string>mister-plis</string>
+    <string>$XROOT</string>
   </array>
-  <key>WorkingDirectory</key><string>$ROOT</string>
+  <key>WorkingDirectory</key><string>$XROOT</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>5</integer>
   <key>ProcessType</key><string>Interactive</string>
-  <key>StandardOutPath</key><string>$ROOT/logs/server.log</string>
-  <key>StandardErrorPath</key><string>$ROOT/logs/server.log</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>

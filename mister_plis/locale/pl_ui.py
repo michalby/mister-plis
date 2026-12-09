@@ -173,6 +173,8 @@ UI: dict[str, str] = {
     "Brought to this computer.": "Pobrano na ten komputer.",
     "Open": "Otwórz",
     "Not connected to a lab server yet.": "Nie połączono jeszcze z serwerem laboratorium.",
+    "The connection isn't encrypted (http): use the server's https address, or a VPN, outside a network you trust.":
+        "Połączenie nie jest szyfrowane (http): poza siecią, której ufasz, użyj adresu https serwera albo VPN.",
     "{lab} at {address}, as {person} on {device}.": "{lab} pod adresem {address}, jako {person} na komputerze {device}.",
     "{n} job to send.|{n} jobs to send.": "{n} zadanie do wysłania.|{n} zadania do wysłania.|{n} zadań do wysłania.",
     "{n} job waiting for the server.|{n} jobs waiting for the server.":
@@ -985,6 +987,8 @@ UI: dict[str, str] = {
     'Last night: {result} ({when})': 'Ostatnio w nocy: {result} ({when})',
     'Tools updated: {names}.': 'Zaktualizowane narzędzia: {names}.',
     'Tools not updated: {problems}': 'Narzędzia bez aktualizacji: {problems}',
+    'Another update of this server is running — try again once it has finished.':
+        'Trwa inna aktualizacja tego serwera — spróbuj ponownie, gdy się skończy.',
     'Files were changed on this machine — not updated. Undo or commit them first.': 'Na tym komputerze zmieniono pliki — bez aktualizacji. Najpierw cofnij je lub zatwierdź.',
     # --- Tool sources (mister_plis/toolsources.py, P7) ---
     'Added {name}: switched off and pinned. Read what it contains, then switch it on.': 'Dodano {name}: wyłączone i przypięte. Przejrzyj, co zawiera, a potem je włącz.',
@@ -1029,6 +1033,9 @@ UI: dict[str, str] = {
     '{n} new commit|{n} new commits': '{n} nowy commit|{n} nowe commity|{n} nowych commitów',
     '{n} tool loaded|{n} tools loaded': '{n} narzędzie wczytane|{n} narzędzia wczytane|{n} narzędzi wczytanych',
     'There is no such tool source.': 'Nie ma takiego źródła narzędzi.',
+    "This tool source is being updated: try again in a moment.": "To źródło narzędzi jest właśnie aktualizowane: spróbuj za chwilę.",
+    "A source that isn't trusted is fetched over https (never with this server's SSH keys).":
+        "Źródło, które nie jest zaufane, jest pobierane przez https (nigdy kluczami SSH tego serwera).",
     "Give the repository's address, e.g. https://github.com/someone/their-tools.git": 'Podaj adres repozytorium, np. https://github.com/ktos/ich-narzedzia.git',
     'Not a branch name.': 'To nie jest nazwa gałęzi.',
     'Give the source a short name: small letters, digits and _ (e.g. other_lab).': 'Nadaj źródłu krótką nazwę: małe litery, cyfry i _ (np. inne_lab).',

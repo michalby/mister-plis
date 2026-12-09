@@ -32,7 +32,12 @@ def maintenance_loop() -> None:  # pragma: no cover - a background thread
             time.sleep(600)
             continue
         try:
-            svc.backups.run()
+            st = svc.backups.run()
+            folder = svc.backups.settings().backup_dir
+            if folder and not st.last_error:  # the lab's settings too, once a day (they live on this disk only)
+                from . import updates
+
+                updates.copy_settings_to_backup(folder, svc.modules.storage_folders(settings.storage_path))
         except Exception as e:
             print(f"backup failed: {e}", file=sys.stderr)
         if n % 6 == 0:
@@ -58,6 +63,9 @@ def auto_update_loop() -> None:  # pragma: no cover - a background thread
                                         tools=svc.toolsources.update_followed)
                 note_update(r)
                 if r.get("restart"):
+                    # a job may have started while packages were installed (that can take long): wait for it
+                    while any(j.record for j in svc.jobs.active()):
+                        time.sleep(60)
                     updater.schedule_restart()
         except Exception as e:
             print(f"automatic update failed: {e}", file=sys.stderr)

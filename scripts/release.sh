@@ -41,7 +41,16 @@ echo "== the Docker image"
 if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
   docker build --build-arg COMMIT="$COMMIT" --build-arg COMMIT_DATE="$(git log -1 --format=%cI)" \
     -t "mister-plis:$VERSION" -t "mister-plis:$CHANNEL" .
-  IMAGE="mister-plis:$VERSION"
+  IMAGE=""
+  # the feed names the image by its digest (a tag can move), which exists only once it is pushed to a registry:
+  # IMAGE_REPO=ghcr.io/<owner>/mister-plis ./scripts/release.sh … pushes it; without it the feed names no image
+  if [ -n "${IMAGE_REPO:-}" ]; then
+    docker tag "mister-plis:$VERSION" "$IMAGE_REPO:$VERSION"
+    docker push "$IMAGE_REPO:$VERSION"
+    IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_REPO:$VERSION")
+  else
+    echo "(IMAGE_REPO isn't set: the image stays here, and the feed names none.)"
+  fi
 else
   echo "(Docker isn't running here: no image built.)"; IMAGE=""
 fi

@@ -183,8 +183,9 @@ class ClientTimeMachine:
         return 0
 
 
-def apply_snapshot(ctm: ClientTimeMachine, rev: str, data: bytes) -> None:
-    d = json.loads(gzip.decompress(data).decode("utf-8"))
+def apply_snapshot(ctm: ClientTimeMachine, rev: str, data) -> None:
+    raw = data.read_bytes() if isinstance(data, Path) else data  # the sync hands over the downloaded file (small here)
+    d = json.loads(gzip.decompress(raw).decode("utf-8"))
     ctm.root.mkdir(parents=True, exist_ok=True)
     write_json(ctm.root / SNAPSHOT, {"format": 1, "revision": rev, "projects": d.get("projects") or [],
                                      "kept": d.get("kept") or []})

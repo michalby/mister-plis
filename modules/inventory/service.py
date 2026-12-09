@@ -12,8 +12,9 @@ copy is one Excel workbook, described in that repository's AGENTS.md:
     info/<when>-<id>.json              info from the lab: remarks and transcripts, for correcting the records later
 
 Every change made here is one commit by whoever made it. **Sync** merges GitHub's changes in; two edits of the
-workbook are merged cell by cell (by ``label_no`` and column), and only the same cell changed differently on both
-sides stops the sync. Pushing back can be turned off. Nothing is ever forced.
+workbook are merged cell by cell (by ``label_no`` and column); the same cell changed differently on both sides keeps
+GitHub's value, and the one from here goes into a note from the lab. Pushing back can be turned off. Nothing is ever
+forced.
 """
 
 from __future__ import annotations
@@ -140,6 +141,17 @@ def _read_json(path: Path):
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _info_id(now: float) -> str:
+    """A new note's id: when it was written, and a few random characters (``INFO_ID``)."""
+    return time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "-" + secrets.token_hex(2)
+
+
+def _set_note_status(note: dict, status: str, by: str = "", at=None) -> None:
+    """A note's status; who dealt with it and when are kept only while it is done."""
+    note["status"] = status
+    note["done_by"], note["done_at"] = (by, at) if status == "done" else ("", None)
 
 
 def plain(v):
@@ -371,26 +383,34 @@ class Inventory:
         return self.settings()
 
     def start_workbook(self, user: str = "") -> bool:
-        """Start an empty reagents workbook (a new lab), when there is none: on an inventory kept on this server only,
-        or once a sync has shown the repository has none — never before, so a repository's own workbook isn't
-        shadowed. The consumables' workbook follows by itself."""
+        """Start an empty workbook (a new lab), when there is none (``_may_start``). The reagents': on an inventory
+        kept on this server only, or once a sync has shown the repository has none — never before, so a repository's
+        own workbook isn't shadowed. The consumables' workbook follows by itself."""
         if self.main.github is not None and self.main is self and not self.xlsx.exists():
             return bool(self.github.direct(self.BOOK, "start_workbook", user))
-        if self.main is not self or self.on_client or self.xlsx.exists() or (self.repo / ".git" / "MERGE_HEAD").exists():
+        if self.xlsx.exists() or not self._may_start():
             return False
-        if self.url and not self.settings()["synced_at"]:
-            raise ToolError("Sync with the repository first: it may have the lab's workbook already.")
         with self.lock:
             self.ensure()
             if self.xlsx.exists():
                 return False
             tmp = self.xlsx.with_name("." + self.xlsx.name + ".tmp")
-            tmp.write_bytes(new_reagents_workbook())
+            tmp.write_bytes(self._empty_workbook())
             tmp.replace(self.xlsx)
             wb, ws, header = self._open()
             self._write_csv(ws, header, 1)
-            self.commit("Start the reagents inventory", user or "MISTER PLIS", ["Action: add"])
+            self.commit(f"Start the {self.BOOK} inventory", user or "MISTER PLIS", ["Action: add"])
         return True
+
+    def _may_start(self) -> bool:
+        if self.main is not self or self.on_client or (self.repo / ".git" / "MERGE_HEAD").exists():
+            return False
+        if self.url and not self.settings()["synced_at"]:
+            raise ToolError("Sync with the repository first: it may have the lab's workbook already.")
+        return True
+
+    def _empty_workbook(self) -> bytes:
+        return new_reagents_workbook()
 
     def stored(self) -> dict:
         """The lab-wide choices kept with the settings (set on the Settings tab or by a lab file): repo, branch,
@@ -871,6 +891,20 @@ class Inventory:
     def _info_dir(self) -> Path:
         return self.repo / "info"
 
+    def _info_path(self, iid: str) -> Path:
+        """A note's file, if the note is there (else: it is gone)."""
+        p = self._info_dir() / f"{iid}.json"
+        if not INFO_ID.fullmatch(iid or "") or not p.is_file():
+            raise ToolError("That info is gone — someone may have deleted it.")
+        return p
+
+    def _load_info(self, iid: str) -> tuple[Path, dict]:
+        p = self._info_path(iid)
+        i = _read_json(p)
+        if not isinstance(i, dict):
+            raise ToolError("That info is gone — someone may have deleted it.")
+        return p, i
+
     def infos(self, rid: str = "") -> list[dict]:
         d = self._info_dir()
         items = []
@@ -903,7 +937,7 @@ class Inventory:
             raise ToolError("There is no such consumable — it may have been deleted.")
         name = cat.get(rid, "pl")["_title"] if rid else ""
         now = time.time()
-        iid = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "-" + secrets.token_hex(2)
+        iid = _info_id(now)
         # "created" is not rounded to whole seconds, so two notes sent in one second keep their order
         item = {"id": iid, "text": text, "user": _line(user, 60), "created": round(now, 6), "reagent": str(reagent or ""),
                 "reagent_name": _line(name, 200) if reagent else "", "page": _line(page, 300), "status": "new"}
@@ -929,41 +963,14 @@ class Inventory:
         if self.main.github is not None:
             return self.main.github.direct(self.BOOK, "set_info", iid, status, user)
         self._server_only()
-        if status not in ("new", "done") or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or ""):
+        if status not in ("new", "done"):
             raise ToolError("Unknown status.")
         with self.lock:
             self._no_merge()
-            p = self._info_dir() / f"{iid}.json"
-            i = _read_json(p)
-            if not isinstance(i, dict):
-                raise ToolError("That info is gone — someone may have deleted it.")
-            i["status"] = status
-            i["done_by"], i["done_at"] = (_line(user, 60), round(time.time())) if status == "done" else ("", None)
+            p, i = self._load_info(iid)
+            _set_note_status(i, status, _line(user, 60), round(time.time()))
             _write_json(p, i)
             self.commit(f"Info {'dealt with' if status == 'done' else 'reopened'}: {_line(i.get('text'), 60)}", user, [f"Info: {iid}", "Action: info"])
-        return i
-
-    def update_info(self, iid: str, user: str = "", status: str | None = None, agent_note: str | None = None,
-                    commit: bool = True) -> dict:
-        """Mark a note done and/or leave a remark on it (``agent_note``: what the inventory's AGENTS.md asks of agents
-        that work on the repository; shown under the note). With ``commit=False`` the caller, holding ``self.lock``, commits it together
-        with the corrections."""
-        if status not in (None, "new", "done") or not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or ""):
-            raise ToolError("Unknown status.")
-        with self.lock:
-            self._no_merge()
-            p = self._info_dir() / f"{iid}.json"
-            i = _read_json(p)
-            if not isinstance(i, dict):
-                raise ToolError("That info is gone — someone may have deleted it.")
-            if status:
-                i["status"] = status
-                i["done_by"], i["done_at"] = (_line(user, 60), round(time.time())) if status == "done" else ("", None)
-            if agent_note is not None:
-                i["agent_note"] = _nfc(agent_note).strip()[:2000]
-            _write_json(p, i)
-            if commit:
-                self.commit(f"Info {iid}: {_line(agent_note or status, 60)}", user, [f"Info: {iid}", "Action: info"])
         return i
 
     def _store_files(self, iid: str, files: list[tuple[str, bytes]]) -> list[dict]:
@@ -989,9 +996,7 @@ class Inventory:
 
     def info_file(self, iid: str, name: str) -> tuple[Path, str]:
         """A file attached to a note (or to a reply in it): its path and media type. Only the note's own files."""
-        note = _read_json(self._info_dir() / f"{iid}.json") if INFO_ID.fullmatch(iid or "") else None
-        if not isinstance(note, dict):
-            raise ToolError("That info is gone — someone may have deleted it.")
+        _, note = self._load_info(iid)
         listed = [f for f in note.get("files") or [] if isinstance(f, dict)]
         listed += [f for m in note.get("thread") or [] if isinstance(m, dict) for f in m.get("files") or [] if isinstance(f, dict)]
         for f in listed:
@@ -1026,10 +1031,7 @@ class Inventory:
                                                   "answer": answer}, files)
         with self.lock:
             self._no_merge()
-            p = self._info_dir() / f"{iid}.json"
-            i = _read_json(p) if INFO_ID.fullmatch(iid or "") else None
-            if not isinstance(i, dict):
-                raise ToolError("That info is gone — someone may have deleted it.")
+            p, i = self._load_info(iid)
             thread = [m for m in i.get("thread") or [] if isinstance(m, dict)]
             what = []
             if answer_to:
@@ -1053,8 +1055,7 @@ class Inventory:
                 thread.append(msg)
                 what.append(text or ", ".join(f["name"] for f in msg.get("files", [])))
             i["thread"] = thread
-            i["status"] = "new"
-            i["done_by"], i["done_at"] = "", None
+            _set_note_status(i, "new")
             _write_json(p, i)
             self.commit(f"Reply to info {iid}: {_line('; '.join(what), 60)}", user, [f"Info: {iid}", "Action: info"])
         return i
@@ -1085,10 +1086,7 @@ class Inventory:
         self._server_only()
         with self.lock:
             self._no_merge()
-            p = self._info_dir() / f"{iid}.json"
-            if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{2,8}", iid or "") or not p.is_file():
-                raise ToolError("That info is gone — someone may have deleted it.")
-            p.unlink()
+            self._info_path(iid).unlink()
             files = self._info_dir() / "files" / iid
             if files.is_dir():
                 shutil.rmtree(files)
@@ -1103,17 +1101,27 @@ class Inventory:
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(i.get("created") or 0))
             about = (f" — about **{i['reagent_name']}** (label_no {i['reagent']})" if i.get("reagent")
                      else f" — about the consumable **{i.get('consumable_name') or ''}** (item_no {i['consumable']})" if i.get("consumable") else "")
-            lines.append(f"- [{when}] {i.get('user') or 'someone'}{about} (info `{i['id']}`):")
-            lines += ["  " + t for t in i.get("text", "").splitlines()]
+            waiting = " — waiting for an answer to the agent's question" if i.get("status") == "question" else ""
+            lines.append(f"- [{when}] {i.get('user') or 'someone'}{about} (info `{i['id']}`){waiting}:")
+            lines += ["  " + t for t in str(i.get("text") or "").splitlines()]
             lines += [f"  - file: `{f.get('path')}`" for f in i.get("files") or [] if isinstance(f, dict)]
+            if str(i.get("agent_note") or "").strip():
+                lines.append("  - agent's note: " + " ".join(str(i["agent_note"]).split()))
             for m in i.get("thread") or []:
                 if not isinstance(m, dict):
                     continue
                 who = "agent" if m.get("from") == "agent" else (m.get("user") or "someone")
                 lines.append(f"  - {who}: " + " ".join(str(m.get("text") or "").split()))
                 lines += [f"    - file: `{f.get('path')}`" for f in m.get("files") or [] if isinstance(f, dict)]
+                ask = m.get("ask")
+                if isinstance(ask, dict):
+                    opts = [str(o) for o in ask.get("options") or []]
+                    kind = {"yes_no": "yes or no", "choice": "one of: " + " / ".join(opts), "text": "a short answer"}
+                    lines.append(f"    - asks for {kind.get(ask.get('kind'), str(ask.get('kind')))}")
                 if isinstance(m.get("answer"), dict):
                     lines.append(f"    - answer ({m['answer'].get('user') or 'someone'}): {m['answer'].get('value')}")
+                elif isinstance(ask, dict):
+                    lines.append("    - not answered yet")
         return "\n".join(lines) + "\n"
 
     # ---- GitHub ---------------------------------------------------------------------
@@ -1183,17 +1191,26 @@ class Inventory:
             d.update(self.github.status_extra())
         return d
 
+    @property
+    def _there(self) -> str:
+        """Where the lab's repository is, as the messages say it."""
+        return self.main._where("on GitHub", "in the folder")
+
+    @property
+    def _merge_subject(self) -> str:
+        return self.main._where("Merge changes from GitHub", "Merge changes from the folder")
+
     def _merge_workbook(self, path: str) -> tuple[bool, str]:
         """During a merge conflict on the workbook: combine both sides cell by cell. Starts from GitHub's file (its
-        layout, sheets and formatting) and applies the changes made here since the common version.
+        layout, sheets and formatting) and applies the changes made here since the common version (``_combine``).
 
         A row added on both sides under the same number: the one added here gets the next free number
-        (``self.renumbered``: (old, new, name)), since theirs may already be on a label. A row deleted on GitHub and
-        changed here, or a cell changed here in a column GitHub removed, is a clash: never dropped quietly."""
+        (``self.renumbered``: (old, new, name)), since theirs may already be on a label. A cell changed on both sides,
+        differently — or changed here in a row deleted on GitHub, or in a column GitHub removed — keeps GitHub's value
+        and the sync goes on; what was here is kept in ``self.clashes`` (row, name, column, here, GitHub's, why), which
+        ``_resolve`` writes into a note from the lab, so nothing is lost and the lab sees it."""
         cfg = self.config()
-        key = cfg["key"]
-        where = self.main._where("on GitHub", "in the folder")
-        self.renumbered = []
+        self.renumbered, self.clashes = [], []
         blobs = {}
         for stage, name in ((1, "base"), (2, "ours"), (3, "theirs")):
             code, data = self.git("show", f":{stage}:{path}", binary=True)
@@ -1201,70 +1218,73 @@ class Inventory:
         if not blobs["ours"] or not blobs["theirs"]:
             return False, f"The workbook {path} was deleted on one side."
         try:
-            ours = Book(blobs["ours"], cfg["sheet"], cfg["key"]).by_key()
-            theirs_book = Book(blobs["theirs"], cfg["sheet"], cfg["key"])
-            base = Book(blobs["base"], cfg["sheet"], cfg["key"]).by_key() if blobs["base"] else {}
+            ours, theirs, base = (Book(blobs[n], cfg["sheet"], cfg["key"]) if blobs[n] else None for n in ("ours", "theirs", "base"))
         except Exception as e:
             return False, f"Couldn't read a version of the workbook: {e}"
+        mine = self._combine(ours.by_key(), theirs, base.by_key() if base else {})
+        self._write_merged(path, blobs["theirs"], mine)
+        key, there = cfg["key"], self._there
+        out = [f"{sum(len(c) for c in mine.values())} cell(s) changed here kept"]
+        out += [self.RENUMBERED.format(key=key, old=o, new=n, name=name, where=there) for o, n, name in self.renumbered]
+        out += [self.main._where(f"{key} {k}: changed here and on GitHub, differently. GitHub's values were kept; the ones "
+                                 "from here are in a note from the lab.",
+                                 f"{key} {k}: changed here and in the folder, differently. The folder's values were kept; "
+                                 "the ones from here are in a note from the lab.")
+                for k in dict.fromkeys(c[0] for c in self.clashes)]
+        return True, "\n".join(out)
+
+    def _combine(self, ours: dict, theirs_book: Book, base: dict) -> dict[str, dict]:
+        """The cells changed here since the common version (``base``) that GitHub's file is to take: {row: {column:
+        value}}. Rows renumbered and cells that clash go to ``self.renumbered`` / ``self.clashes`` (_merge_workbook)."""
+        cfg = self.config()
+        key, title = cfg["key"], cfg["title"].get("pl") or "name_pl"
         theirs = theirs_book.by_key()
-        title = cfg["title"].get("pl") or "name_pl"
         free = max((int(k) for k in (*ours, *theirs) if k.isdigit()), default=0)
         mine: dict[str, dict] = {}
-        clashes = []
         for k, row in ours.items():
-            b = base.get(k)
-            t = theirs.get(k)
-            if b is None and t is not None and t != row:  # added on both sides under one number
-                if not k.isdigit():
-                    clashes.append(f"{key} {k}: added on both sides, differently")
-                    continue
+            b, t = base.get(k), theirs.get(k)
+            if b is None and t is not None and t != row and k.isdigit():  # added on both sides under one number
                 free += 1
                 self.renumbered.append((k, str(free), _line(row.get(title), 80)))
-                k, b, t = str(free), None, None
+                k, t = str(free), None
                 row = {c: v for c, v in row.items() if c != key}
-            if b is not None and t is None:  # deleted there
-                if row != b:
-                    clashes.append(f"{key} {k}: deleted {where}, changed here")
-                continue
+            name = _line((t or row).get(title), 80)
             for c, v in row.items():
                 if b is not None and b.get(c) == v:
-                    continue
-                if c not in theirs_book.header:
+                    continue  # not changed here
+                if b is not None and t is None:
+                    self.clashes.append((k, name, c, v, None, "row"))
+                elif c not in theirs_book.header:
                     if v is not None:
-                        clashes.append(f"{key} {k}, {c}: changed here, but the column was removed {where}")
-                    continue
-                if b is None and t is None:
+                        self.clashes.append((k, name, c, v, None, "column"))
+                elif t is None:  # a row added here only
                     mine.setdefault(k, {})[c] = v
-                    continue
-                tv = t.get(c)
-                if tv == v:
-                    continue
-                if b is not None and tv != b.get(c):
-                    clashes.append(f"{key} {k}, {c}: here “{v}”, {where} “{tv}”")
-                    continue
-                mine.setdefault(k, {})[c] = v
-        if clashes:
-            self.renumbered = []
-            return False, "\n".join(clashes[:30])
-        (self.repo / path).write_bytes(blobs["theirs"])
+                elif t.get(c) != v:
+                    if b is None or t.get(c) != b.get(c):  # changed there too, differently
+                        self.clashes.append((k, name, c, v, t.get(c), "cell"))
+                    else:
+                        mine.setdefault(k, {})[c] = v
+        return mine
+
+    def _write_merged(self, path: str, theirs: bytes, mine: dict[str, dict]) -> None:
+        """GitHub's workbook, with the cells from here (``mine``) written into it, and its CSV."""
+        key = self.config()["key"]
+        (self.repo / path).write_bytes(theirs)
         self._book = None
         wb, ws, header = self._open()
-        if mine:
-            ki = header.index(key) + 1
-            for k, cells in mine.items():
-                row = self._find_row(ws, header, k)
-                if row is None:
-                    row = self._last_row(ws, header) + 1
-                    self._set(ws, row, ki, int(k) if k.isdigit() else k)
-                for c, v in cells.items():
-                    if c in header and c != key:
-                        self._set(ws, row, header.index(c) + 1, v, c)
-            self._save(wb, ws, header)
-        else:
+        if not mine:
             self._write_csv(ws, header, self._last_row(ws, header))
-        out = [f"{sum(len(c) for c in mine.values())} cell(s) changed here kept"]
-        out += [self.RENUMBERED.format(key=key, old=o, new=n, name=name, where=where) for o, n, name in self.renumbered]
-        return True, "\n".join(out)
+            return
+        ki = header.index(key) + 1
+        for k, cells in mine.items():
+            row = self._find_row(ws, header, k)
+            if row is None:
+                row = self._last_row(ws, header) + 1
+                self._set(ws, row, ki, int(k) if k.isdigit() else k)
+            for c, v in cells.items():
+                if c in header and c != key:
+                    self._set(ws, row, header.index(c) + 1, v, c)
+        self._save(wb, ws, header)
 
     def sync(self, user: str = "") -> dict:
         if self.main.github is not None:
@@ -1287,30 +1307,19 @@ class Inventory:
         finally:
             self.sync_lock.release()
 
+    def _step(self, steps: list[dict], name: str, code: int, out: str) -> bool:
+        steps.append({"name": name, "ok": code == 0, "output": self._explain(out) if code else out})
+        return code == 0
+
+    def _fetch(self) -> tuple[int, str]:
+        return self.git("fetch", "--prune", "origin", f"+refs/heads/{self.branch}:refs/remotes/origin/{self.branch}",
+                        timeout=600, network=True)
+
     def _sync_now(self, user: str) -> dict:
+        """One sync (``sync_lock`` held): get the copy ready, fetch, take GitHub's changes in, send ours, done."""
         steps: list[dict] = []
-
-        def step(name: str, code: int, out: str) -> bool:
-            steps.append({"name": name, "ok": code == 0, "output": self._explain(out) if code else out})
-            return code == 0
-
-        def fetch():
-            return self.git("fetch", "--prune", "origin", f"+refs/heads/{self.branch}:refs/remotes/origin/{self.branch}",
-                            timeout=600, network=True)
-
-        with self.lock:
-            self.ensure()
-            if self._merging():  # left by a crash: its half-merged files must not be saved as they are
-                self._abort_merge()
-                steps.append({"name": "a sync that had stopped half-way was undone", "ok": True, "output": ""})
-            code, cur = self.git("remote", "get-url", "origin")
-            if code != 0:
-                self.git("remote", "add", "origin", self.url)
-            elif cur.strip() != self.url:
-                self.git("remote", "set-url", "origin", self.url)
-            code, before = self.git("rev-parse", "--verify", "-q", self.remote_ref)  # GitHub's branch at the last sync
-            before = before.strip() if code == 0 and cur.strip() == self.url else ""
-        remote = step("git fetch", *fetch())
+        before = self._sync_start(steps)
+        remote = self._step(steps, "git fetch", *self._fetch())
         if not remote:
             low = steps[-1]["output"].lower()
             if "couldn't find remote ref" in low or "could not find remote ref" in low:
@@ -1319,55 +1328,14 @@ class Inventory:
                 self.last_error = steps[-1]["output"]
                 return {"ok": False, "steps": steps}
         with self.lock:
-            if remote:
-                if not self.has_commits():
-                    if not step("take the repository's version", *self.git("checkout", "-q", "-B", self.branch, self.remote_ref)):
-                        return {"ok": False, "steps": steps}
-                    self.git("branch", "-q", f"--set-upstream-to={self.remote_ref}")
-                else:
-                    who = _line(user, 60) or "MISTER PLIS"
-                    if before and self.git("merge-base", "--is-ancestor", before, self.remote_ref)[0] == 1:
-                        # GitHub's history was rewritten (a force-push, e.g. to take out a file): follow it, never
-                        # push the old history back
-                        steps.append({"name": self._where("follow GitHub's rewritten history", "follow the folder's rewritten history"),
-                                      "ok": True, "output": self._follow_rewrite(before, who)})
-                    args = ["-c", f"user.name={who}", "-c", f"user.email={EMAIL}", "merge", "--no-edit", "-m", self._where("Merge changes from GitHub", "Merge changes from the folder")]
-                    if self.git("merge-base", "HEAD", self.remote_ref)[0] != 0:
-                        args.append("--allow-unrelated-histories")
-                    code, out = self.git(*args, self.remote_ref)
-                    if code != 0 and not self._merging():  # no merge was started (a lock, files in the way): nothing to resolve
-                        step(self._where("merge GitHub's changes", "merge the folder's changes"), code, out)
-                        self.last_error = steps[-1]["output"]
-                        return {"ok": False, "steps": steps}
-                    if code != 0:
-                        try:
-                            ok, msg = self._resolve(who)
-                        except Exception as e:  # never left mid-merge: the next save would conclude it with GitHub's files
-                            ok, msg = False, f"The merge failed, so nothing was changed here: {e}"
-                        if not ok:
-                            self._abort_merge()
-                            steps.append({"name": self._where("merge GitHub's changes", "merge the folder's changes"), "ok": False, "output": msg})
-                            self.last_error = msg
-                            return {"ok": False, "steps": steps}
-                        steps.append({"name": self._where("merge GitHub's changes, cell by cell", "merge the folder's changes, cell by cell"), "ok": True, "output": msg})
-                    else:
-                        steps.append({"name": self._where("merge GitHub's changes", "merge the folder's changes"), "ok": True, "output": out})
+            if remote and not self._take_in(before, _line(user, 60) or "MISTER PLIS", steps):
+                return {"ok": False, "steps": steps}
             for c in self.catalogues():
                 c._book = None
-            push = self.settings()["push"] and self.has_commits()
             head = self.git("rev-parse", "HEAD")[1].strip() if self.has_commits() else ""
             ahead = (self.git("rev-list", "--count", f"{self.remote_ref}..HEAD")[1] if remote else "1").strip() if head else ""
-        if push and head and ahead not in ("", "0"):
-            into = gitutil.LOCAL_PUSH if self.folder else ()
-            if not step(self._where("send the lab's changes to GitHub", "send the lab's changes to the folder"),
-                        *self.git("push", *into, "origin", f"{head}:refs/heads/{self.branch}", timeout=600, network=True)):
-                self.last_error = steps[-1]["output"]
-                return {"ok": False, "steps": steps, "status": self.status()}
-            fetch()
-            self.save_settings(pushed_at=time.time())
-        elif head and remote and ahead not in ("", "0"):
-            steps.append({"name": self._where("the lab's changes stay on this server (sending to GitHub is off)",
-                                           "the lab's changes stay on this server (sending to the folder is off)"), "ok": True, "output": ""})
+        if head and ahead not in ("", "0") and not self._send(head, remote, steps):
+            return {"ok": False, "steps": steps, "status": self.status()}
         with self.lock:
             self.last_error = ""
             self.save_settings(synced_at=time.time())
@@ -1378,6 +1346,77 @@ class Inventory:
                 if ob is not None:
                     steps.append({"name": f"{len(ob.rows)} consumables ready", "ok": True, "output": ""})
         return {"ok": True, "steps": steps, "status": self.status()}
+
+    def _sync_start(self, steps: list[dict]) -> str:
+        """The copy ready for a sync: a merge left half-way undone, ``origin`` pointing at the repository. Returns
+        GitHub's branch as it was at the last sync ("" if unknown)."""
+        with self.lock:
+            self.ensure()
+            if self._merging():  # left by a crash: its half-merged files must not be saved as they are
+                self._abort_merge()
+                steps.append({"name": "a sync that had stopped half-way was undone", "ok": True, "output": ""})
+            code, cur = self.git("remote", "get-url", "origin")
+            if code != 0:
+                self.git("remote", "add", "origin", self.url)
+            elif cur.strip() != self.url:
+                self.git("remote", "set-url", "origin", self.url)
+            code, before = self.git("rev-parse", "--verify", "-q", self.remote_ref)
+            return before.strip() if code == 0 and cur.strip() == self.url else ""
+
+    def _take_in(self, before: str, who: str, steps: list[dict]) -> bool:
+        """GitHub's branch, fetched, taken into the copy (``self.lock`` held): as it is when the copy has nothing yet,
+        else merged (``_resolve`` for what both sides changed). False: nothing was changed here, the steps say why."""
+        if not self.has_commits():
+            if not self._step(steps, "take the repository's version", *self.git("checkout", "-q", "-B", self.branch, self.remote_ref)):
+                return False
+            self.git("branch", "-q", f"--set-upstream-to={self.remote_ref}")
+            return True
+        if before and self.git("merge-base", "--is-ancestor", before, self.remote_ref)[0] == 1:
+            # GitHub's history was rewritten (a force-push, e.g. to take out a file): follow it, never push the old
+            # history back
+            steps.append({"name": self._where("follow GitHub's rewritten history", "follow the folder's rewritten history"),
+                          "ok": True, "output": self._follow_rewrite(before, who)})
+        args = ["-c", f"user.name={who}", "-c", f"user.email={EMAIL}", "merge", "--no-edit", "-m", self._merge_subject]
+        if self.git("merge-base", "HEAD", self.remote_ref)[0] != 0:
+            args.append("--allow-unrelated-histories")
+        code, out = self.git(*args, self.remote_ref)
+        name = self._where("merge GitHub's changes", "merge the folder's changes")
+        if code == 0:
+            steps.append({"name": name, "ok": True, "output": out})
+            return True
+        if not self._merging():  # no merge was started (a lock, files in the way): nothing to resolve
+            self._step(steps, name, code, out)
+            self.last_error = steps[-1]["output"]
+            return False
+        try:
+            ok, msg = self._resolve(who)
+        except Exception as e:  # never left mid-merge: the next save would conclude it with GitHub's files
+            ok, msg = False, f"The merge failed, so nothing was changed here: {e}"
+        if not ok:
+            self._abort_merge()
+            steps.append({"name": name, "ok": False, "output": msg})
+            self.last_error = msg
+            return False
+        steps.append({"name": self._where("merge GitHub's changes, cell by cell", "merge the folder's changes, cell by cell"),
+                      "ok": True, "output": msg})
+        return True
+
+    def _send(self, head: str, remote: bool, steps: list[dict]) -> bool:
+        """The commit the sync ended on sent to GitHub, if sending is on. False: it failed (the steps say why)."""
+        if not self.settings()["push"]:
+            if remote:
+                steps.append({"name": self._where("the lab's changes stay on this server (sending to GitHub is off)",
+                                                  "the lab's changes stay on this server (sending to the folder is off)"),
+                              "ok": True, "output": ""})
+            return True
+        into = gitutil.LOCAL_PUSH if self.folder else ()
+        if not self._step(steps, self._where("send the lab's changes to GitHub", "send the lab's changes to the folder"),
+                          *self.git("push", *into, "origin", f"{head}:refs/heads/{self.branch}", timeout=600, network=True)):
+            self.last_error = steps[-1]["output"]
+            return False
+        self._fetch()
+        self.save_settings(pushed_at=time.time())
+        return True
 
     def _stage_json(self, path: str, stage: int):
         code, data = self.git("show", f":{stage}:{path}")
@@ -1416,11 +1455,19 @@ class Inventory:
         (``thread``) and the files are joined, every answer kept; the status (_merged_note_status) follows what each
         side saw — a person's reply or answer one side never saw opens the note again (``new``), else "done" wins
         unless the agent asked something the side that closed it never saw (``question``); both remarks
-        (``agent_note``) kept."""
+        (``agent_note``) kept.
+
+        Deleted on one side and changed on the other: the change wins, so a reply or a question nobody has read yet
+        is never dropped. The note is kept as the side that changed it has it, with its files (deleted with it on the
+        other side) brought back."""
         ours, theirs = self._stage_json(path, 2), self._stage_json(path, 3)
-        if ours is None or theirs is None:  # deleted on one side: it stays deleted
-            (self.repo / path).unlink(missing_ok=True)
-            return f"{path}: deleted"
+        if ours is None or theirs is None:
+            kept = ours if ours is not None else theirs
+            if kept is None:
+                raise ToolError(f"{path}: changed on one side and deleted on the other, and can't be read.")
+            _write_json(self.repo / path, kept)
+            self.git("checkout", "HEAD" if kept is ours else "MERGE_HEAD", "--", f"info/files/{Path(path).stem}")
+            return f"{path}: kept (deleted on one side, changed on the other)"
         out = {**ours, **theirs}
         msgs: dict = {}
         for side in (ours, theirs):
@@ -1436,10 +1483,10 @@ class Inventory:
             out["files"] = list(files.values())
         status = _merged_note_status(ours, theirs)
         if status == "new":
-            out.update(status="new", done_by="", done_at=None)
+            _set_note_status(out, "new")
         elif status == "done":
             done = theirs if theirs.get("status") == "done" else ours
-            out.update(status="done", done_by=done.get("done_by", ""), done_at=done.get("done_at"))
+            _set_note_status(out, "done", done.get("done_by", ""), done.get("done_at"))
         elif status:
             out["status"] = status
         notes = [n for n in dict.fromkeys(str(d.get("agent_note") or "").strip() for d in (theirs, ours)) if n]
@@ -1492,35 +1539,44 @@ class Inventory:
                 "Nothing was changed here. Fix them in the folder (or here), then sync again:") + "\n" + "\n".join(others)
         notes = [self._merge_settings_file(f) for f in files if f in settings_files]  # first: they name the workbooks
         notes += [self._merge_info_file(f) for f in info]
-        renumbered = []
+        renumbered, clashes = [], []
         for c in cats:
             cfg = c.config()
             if cfg["workbook"] in files:
                 ok, msg = c._merge_workbook(cfg["workbook"])
                 if not ok:
-                    return False, self._where(
-                        "The same cells were changed here and on GitHub, differently. Nothing was changed here. "
-                        "Fix them on GitHub (or here), then sync again:",
-                        "The same cells were changed here and in the folder, differently. Nothing was changed here. "
-                        "Fix them in the folder (or here), then sync again:") + "\n" + msg
+                    return False, msg
                 notes.append(msg)
                 renumbered += [(c, *r) for r in c.renumbered]
+                clashes += [(c, *x) for x in c.clashes]
             elif cfg["csv"] in files:
                 wb, ws, header = c._open()
                 c._write_csv(ws, header, c._last_row(ws, header))
-        trailers = self._renumber_notes(renumbered)
+        trailers = self._renumber_notes(renumbered) + self._clash_notes(clashes)
         code, out = self.git("add", "-A")
         if code != 0:
             return False, out
-        msg = self._where("Merge changes from GitHub", "Merge changes from the folder")
-        if renumbered:
-            msg += "\n\n" + "\n".join(c.RENUMBERED.format(key=c.config()["key"], old=o, new=n, name=name,
-                                                          where=self._where("on GitHub", "in the folder"))
-                                      for c, o, n, name in renumbered) + "\n\n" + "\n".join(trailers)
+        msg = self._merge_subject
+        said = [c.RENUMBERED.format(key=c.config()["key"], old=o, new=n, name=name, where=self._there)
+                for c, o, n, name in renumbered]
+        if clashes:
+            said.append(f"{len(clashes)} cell(s) changed on both sides, differently: the values {self._there} kept, "
+                        "the ones from here in a note from the lab")
+        if said:
+            msg += "\n\n" + "\n".join(said) + "\n\n" + "\n".join(dict.fromkeys(trailers))
         code, out = self.git("-c", f"user.name={who}", "-c", f"user.email={EMAIL}", "commit", "-q", "-m", msg)
         if code != 0:
             return False, out
         return True, "\n".join(n for n in notes if n)
+
+    def _lab_note(self, cat: Inventory, rid: str, name: str, text: str, created: float) -> str:
+        """A note from MISTER PLIS itself, about one row (where the lab and the agent see it). Returns its trailer."""
+        iid = _info_id(created)
+        item = {"id": iid, "text": text, "user": "MISTER PLIS", "created": round(created, 6), "reagent": "",
+                "reagent_name": "", "page": "", "status": "new"}
+        item.update({cat.INFO_FIELD: rid, f"{cat.INFO_FIELD}_name": name})
+        _write_json(self._info_dir() / f"{iid}.json", item)
+        return f"{cat.TRAILER}: {rid}"
 
     def _renumber_notes(self, renumbered: list) -> list[str]:
         """Rows added here that got another number in a merge: the notes sent here about them follow them, and a
@@ -1529,7 +1585,6 @@ class Inventory:
             return []
         _, listed = self.git("ls-tree", "-r", "--name-only", "MERGE_HEAD", "--", "info")
         theirs = set(listed.split())
-        trailers = []
         for p in sorted(self._info_dir().glob("*.json")) if self._info_dir().is_dir() else []:
             if f"info/{p.name}" in theirs:
                 continue
@@ -1540,15 +1595,33 @@ class Inventory:
                     _write_json(p, i)
                     break
         now = time.time()
-        for n, (c, old, new, name) in enumerate(renumbered):
-            iid = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "-" + secrets.token_hex(2)
-            text = c.RENUMBERED.format(key=c.config()["key"], old=old, new=new, name=name, where=self._where("on GitHub", "in the folder"))
-            item = {"id": iid, "text": text, "user": "MISTER PLIS", "created": round(now + n / 1000, 6), "reagent": "",
-                    "reagent_name": "", "page": "", "status": "new"}
-            item.update({c.INFO_FIELD: new, f"{c.INFO_FIELD}_name": name})
-            _write_json(self._info_dir() / f"{iid}.json", item)
-            trailers.append(f"{c.TRAILER}: {new}")
-        return trailers
+        return [self._lab_note(c, new, name, c.RENUMBERED.format(key=c.config()["key"], old=old, new=new, name=name,
+                                                                 where=self._there), now + n / 1000)
+                for n, (c, old, new, name) in enumerate(renumbered)]
+
+    def _clash_notes(self, clashes: list) -> list[str]:
+        """Cells changed on both sides, differently (``_merge_workbook``): GitHub's value was kept. One note per row
+        says which cells, the value kept and the value that was here, so the lab (and the agent) can put back the
+        right one. Returns the history's trailers."""
+        rows: dict = {}
+        for c, k, name, col, mine, theirs, why in clashes:
+            rows.setdefault((c, k, name), []).append((col, mine, theirs, why))
+        there = self._there
+
+        def shown(v) -> str:
+            return f"“{csv_value(v)}”" if csv_value(v) != "" else "nothing (empty)"
+
+        out, now = [], time.time()
+        for n, ((c, k, name), cells) in enumerate(rows.items()):
+            lines = [f"{c.config()['key']} {k} “{name}” was changed here (in MISTER PLIS) and {there} at the same time, "
+                     f"differently. What is {there} was kept. What was here is below, so nothing is lost: check which "
+                     "is right, and put it back if it was this one."]
+            for col, mine, theirs, why in cells:
+                kept = {"cell": f"kept {shown(theirs)}", "row": f"the row was deleted {there}",
+                        "column": f"the column was removed {there}"}[why]
+                lines.append(f"- {col}: {kept}; here it was {shown(mine)}")
+            out.append(self._lab_note(c, k, name, "\n".join(lines)[:MAX_INFO], now + n / 1000))
+        return out
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - a background thread
         if self.on_client and self.github is None:
@@ -1609,36 +1682,65 @@ CONSUMABLE_COLUMNS = (
        ("order_requested_by", "text", "", "Kto zgłosił", "Requested by", "ordering", "Wpisywane samo przy oznaczeniu „do zamówienia”."),
        ("order_requested_date", "date", "", "Kiedy zgłoszono", "Requested on", "ordering", "Data (rrrr-mm-dd)."),
        ("general_notes", "text", "", "Uwagi", "Notes", "notes", "Wszystko inne.")]
+    + [("agent_log", "text", "", "Dziennik agenta", "Agent log", "notes",
+        "Co zmienił agent spisu w tej pozycji i dlaczego, najnowsze na górze.")]
 )
 
 
 # The columns of a new, empty reagents workbook (Start an empty inventory): what the pages use — names, storage,
-# hazards (GHS pictograms), producers with what to order, the calculator's molar mass and purity.
+# hazards (GHS pictograms), producers with their lots, bottle dates and what to order, the calculator's molar mass and
+# purity — and what an agent working on the repository fills in and logs (its AGENTS.md: identity from PubChem, the
+# safety data with its source, `agent_log`). Nothing in it is one lab's own. A workbook started by an older version
+# lacks some of them: every column is optional, and the GHS pictograms are found by name (``GHS``), whatever follows
+# "ghs0N_" (``ghs09_environment`` then, ``ghs09_environmental`` now).
 _REAGENT_SLOT_COLS = [c for c in _SLOT_COLS if c[0] != "avoid"]
+_REAGENT_SLOT_COLS[3:3] = [  # after the product code: the lot and the dates on the label (one slot is one lot)
+    ("lot_no", "text", "Nr partii (LOT)", "Lot no.", "Numer partii z etykiety."),
+    ("production_date", "date", "Data produkcji", "Production date", "Z etykiety (rrrr-mm-dd)."),
+    ("expiry_date", "date", "Termin ważności", "Use by", "Z etykiety (rrrr-mm-dd)."),
+    ("opened_date", "date", "Data otwarcia", "Opened on", "Pierwsze otwarcie (rrrr-mm-dd); puste = nieotwarte."),
+]
 _GHS = [("ghs01_explosive", "GHS01 wybuchowe", "GHS01 explosive"), ("ghs02_flammable", "GHS02 łatwopalne", "GHS02 flammable"),
         ("ghs03_oxidizing", "GHS03 utleniające", "GHS03 oxidising"), ("ghs04_compressed_gas", "GHS04 gazy pod ciśnieniem", "GHS04 gas under pressure"),
         ("ghs05_corrosive", "GHS05 żrące", "GHS05 corrosive"), ("ghs06_toxic", "GHS06 toksyczne", "GHS06 toxic"),
         ("ghs07_harmful_irritant", "GHS07 drażniące", "GHS07 harmful / irritant"), ("ghs08_health_hazard", "GHS08 zagrożenie dla zdrowia", "GHS08 health hazard"),
-        ("ghs09_environment", "GHS09 środowisko", "GHS09 environment")]
+        ("ghs09_environmental", "GHS09 środowisko", "GHS09 environment")]
 REAGENT_COLUMNS = (
     [("label_no", "integer", "", "Nr etykiety", "Label no.", "identification", "Numer na etykiecie, nadawany automatycznie. Nie zmieniać."),
      ("name_pl", "text", "", "Nazwa", "Name (Polish)", "identification", "Nazwa po polsku."),
      ("name_en", "text", "", "Nazwa angielska", "Name", "identification", "Nazwa po angielsku."),
+     ("name_pubchem", "text", "", "Nazwa wg PubChem", "PubChem name", "identification", "Nazwa wg PubChem."),
+     ("name_iupac", "text", "", "Nazwa IUPAC", "IUPAC name", "identification", "Nazwa IUPAC (PubChem)."),
      ("cas_no", "text", "", "Nr CAS", "CAS number", "identification", "np. 67-64-1."),
-     ("molar_mass_g_mol", "number", "", "Masa molowa (g/mol)", "Molar mass (g/mol)", "identification", "Dla kalkulatora roztworów."),
+     ("formula", "text", "", "Wzór", "Formula", "identification", "Wzór sumaryczny."),
+     ("molar_mass_g_mol", "number", "", "Masa molowa (g/mol)", "Molar mass (g/mol)", "identification", "Dla kalkulatora roztworów; puste dla polimerów i mieszanin."),
+     ("is_polymer_or_mixture", "boolean", "", "Polimer lub mieszanina", "Polymer or mixture", "identification", "TAK = polimer lub mieszanina (masa molowa nie dotyczy)."),
+     ("pubchem_cid", "integer", "", "PubChem CID", "PubChem CID", "identification", "Numer związku w PubChem."),
      ("purity_percent", "number", "", "Czystość (%)", "Purity (%)", "identification", "np. 99,5."),
      ("is_disposed", "boolean", "", "Zużyty", "Used up", "status", "TAK = już go nie ma; zostaje w spisie, znika z listy."),
      ("disposed_date", "date", "", "Data zużycia", "Used up on", "status", "Data (rrrr-mm-dd)."),
      ("storage_category_primary", "text", "", "Kategoria przechowywania", "Storage category", "storage", "np. szafa na ciecze łatwopalne."),
+     ("storage_categories", "text", "", "Wszystkie kategorie", "All storage categories", "storage", "Wszystkie wymagane kategorie, rozdzielone ';'."),
      ("storage_exact_location", "text", "", "Lokalizacja", "Exact location", "storage", "Pomieszczenie, szafa, półka."),
+     ("supplier_storage_temp", "text", "", "Warunki wg dostawcy", "Storage (supplier)", "storage", "Warunki przechowywania wg dostawcy (karta charakterystyki, strona produktu)."),
+     ("supplier_storage_source", "text", "", "Źródło warunków dostawcy", "Supplier storage source", "storage", "Skąd warunki dostawcy."),
+     ("supplier_product_url", "text", "", "Strona produktu", "Product page", "storage", "Link do produktu u dostawcy."),
      ("is_borrowed", "boolean", "", "Pożyczony", "Borrowed", "borrowing", "TAK = pożyczony od innego laboratorium."),
-     ("borrowed_from", "text", "", "Od kogo", "Borrowed from", "borrowing", "Laboratorium lub osoba.")]
+     ("borrowed_from", "text", "", "Od kogo", "Borrowed from", "borrowing", "Laboratorium lub osoba."),
+     ("borrowed_by", "text", "", "Kto wypożyczył", "Borrowed by", "borrowing", "Kto go teraz ma."),
+     ("borrowed_date", "date", "", "Data wypożyczenia", "Borrowed on", "borrowing", "Data (rrrr-mm-dd).")]
     + [(key, "boolean", "", pl, en, "hazards", "TAK = ten piktogram jest na opakowaniu.") for key, pl, en in _GHS]
-    + [(f"producer_{i}_{k}", t, "", f"{pl} {i}", f"{en} {i}", "producers", d) for i in range(1, 4) for k, t, pl, en, d in _REAGENT_SLOT_COLS]
+    + [("ghs_hazard_statements", "list", "", "Zwroty H", "Hazard statements (H)", "hazards", "Zwroty H, rozdzielone ';' (np. H225;H319)."),
+       ("ghs_source", "text", "", "Źródło piktogramów", "Pictogram source", "hazards", "Skąd piktogramy i zwroty H (karta charakterystyki, PubChem…)."),
+       ("ghs_verified", "boolean", "", "Piktogramy sprawdzone z etykietą", "Pictograms checked on the label", "hazards", "TAK = sprawdzone z etykietą pojemnika (tylko osoba z butelką w ręku).")]
+    + [(f"producer_{i}_{k}", t, "", f"{pl} {i}", f"{en} {i}", "producers", d) for i in range(1, N_SLOTS + 1) for k, t, pl, en, d in _REAGENT_SLOT_COLS]
     + [("order_note", "text", "", "Uwaga do zamówienia", "Order note", "ordering", "Dla osoby zamawiającej."),
        ("order_requested_by", "text", "", "Kto zgłosił", "Requested by", "ordering", "Wpisywane samo przy oznaczeniu „do zamówienia”."),
        ("order_requested_date", "date", "", "Kiedy zgłoszono", "Requested on", "ordering", "Data (rrrr-mm-dd)."),
-       ("general_notes", "text", "", "Uwagi", "Notes", "notes", "Wszystko inne.")]
+       ("name_check_notes", "text", "", "Uwagi do sprawdzenia", "Notes to check", "notes", "Co trzeba sprawdzić na etykiecie; rozbieżności między źródłami."),
+       ("supplier_findings", "text", "", "Uwagi ze stron dostawców", "Supplier findings", "notes", "Co podają dostawcy (z numerem katalogowym)."),
+       ("general_notes", "text", "", "Uwagi", "Notes", "notes", "Wszystko inne."),
+       ("agent_log", "text", "", "Dziennik agenta", "Agent log", "notes", "Co zmienił agent spisu w tej pozycji i dlaczego, najnowsze na górze.")]
 )
 
 
@@ -1713,20 +1815,12 @@ class Consumables(Inventory):
             self.start_workbook()
         return super().book()
 
-    def start_workbook(self, user: str = "") -> bool:
-        """Once the repository is here (synced, or started on this server), add an empty workbook if it has none."""
-        if not self.main.has_commits() or (self.repo / ".git" / "MERGE_HEAD").exists():
-            return False
-        with self.lock:
-            if self.xlsx.exists():
-                return False
-            tmp = self.xlsx.with_name("." + self.xlsx.name + ".tmp")
-            tmp.write_bytes(new_consumables_workbook())
-            tmp.replace(self.xlsx)
-            wb, ws, header = self._open()
-            self._write_csv(ws, header, 1)
-            self.commit("Start the consumables inventory", "MISTER PLIS", ["Action: add"])
-        return True
+    def _may_start(self) -> bool:
+        """Once the repository is here (synced, or started on this server), an empty workbook if it has none."""
+        return self.main.has_commits() and not (self.repo / ".git" / "MERGE_HEAD").exists()
+
+    def _empty_workbook(self) -> bytes:
+        return new_consumables_workbook()
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - the reagents' loop syncs the repository
         return None

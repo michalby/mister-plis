@@ -51,6 +51,7 @@ class Incoming:
     def __init__(self, root: Path):
         self.root = root
         self.lock = threading.Lock()
+        self._locks: dict[str, threading.Lock] = {}
 
     def _dir(self, uid: str) -> Path:
         if not re.fullmatch(r"[a-f0-9]{24}", uid or ""):
@@ -80,17 +81,17 @@ class Incoming:
             raise HTTPException(422, tr("An upload needs its size and SHA-256."))
         if size > limit:
             raise HTTPException(413, tr("This file is larger than the lab allows ({mb} MB).", mb=limit // (1024 * 1024)))
-        with self.lock:
+        with self.lock:  # checked and made together: two starts at once can't both slip under the limits
             waiting = self.open_uploads(device)
             if len(waiting) >= OPEN_MAX or sum(int(m.get("size") or 0) for m in waiting) + size > OPEN_BYTES:
                 raise HTTPException(429, tr("This computer has too many files on their way already: they are sent first."))
-        uid = secrets.token_hex(12)
-        d = self.root / uid
-        d.mkdir(parents=True)
-        (d / "data").touch()
-        meta = {"id": uid, "device": device["id"], "name": str(name or "")[:200], "size": size, "sha256": sha256,
-                "started": time.time(), "done": size == 0 and sha256 == manifest.sha256(d / "data")}
-        write_json(d / "meta.json", meta)
+            uid = secrets.token_hex(12)
+            d = self.root / uid
+            d.mkdir(parents=True)
+            (d / "data").touch()
+            meta = {"id": uid, "device": device["id"], "name": str(name or "")[:200], "size": size, "sha256": sha256,
+                    "started": time.time(), "done": size == 0 and sha256 == manifest.sha256(d / "data")}
+            write_json(d / "meta.json", meta)
         return self.state(uid, device)
 
     def state(self, uid: str, device: dict) -> dict:
@@ -100,32 +101,14 @@ class Incoming:
         offset = (self._dir(uid) / "data").stat().st_size
         return {"id": uid, "offset": offset, "size": meta["size"], "done": bool(meta.get("done"))}
 
-    def append(self, uid: str, device: dict, offset: int, chunk: bytes) -> dict:
+    def _lock_of(self, uid: str) -> threading.Lock:
+        """One lock per upload: a large piece being copied or checked holds up only its own upload."""
         with self.lock:
-            st = self.state(uid, device)
-            if st["done"]:
-                return st
-            if offset != st["offset"]:
-                return JSONResponse({**st, "error": "offset"}, status_code=409)
-            if offset + len(chunk) > st["size"]:
-                raise HTTPException(422, tr("More data than the upload said."))
-            d = self._dir(uid)
-            with (d / "data").open("ab") as f:
-                f.write(chunk)
-            st = self.state(uid, device)
-            if st["offset"] == st["size"]:
-                meta = self.meta(uid)
-                if manifest.sha256(d / "data") != meta["sha256"]:
-                    (d / "data").write_bytes(b"")  # start this file again
-                    raise HTTPException(422, tr("The file arrived damaged; it is sent again."))
-                meta["done"] = True
-                write_json(d / "meta.json", meta)
-                st["done"] = True
-            return st
+            return self._locks.setdefault(uid, threading.Lock())
 
     def append_file(self, uid: str, device: dict, offset: int, piece: Path) -> dict:
-        """:meth:`append`, from a piece already on disk (streamed there: nothing held in memory)."""
-        with self.lock:
+        """Add a piece already on disk (streamed there: nothing held in memory) at ``offset``."""
+        with self._lock_of(uid):
             st = self.state(uid, device)
             if st["done"]:
                 return st
@@ -157,6 +140,8 @@ class Incoming:
 
     def remove(self, uid: str) -> None:
         shutil.rmtree(self._dir(uid), ignore_errors=True)
+        with self.lock:
+            self._locks.pop(uid, None)
 
     def cleanup(self) -> None:
         cutoff = time.time() - INCOMING_DAYS * 86400
@@ -222,6 +207,7 @@ def is_mine(job, person: access.Person) -> bool:
 def register(app, svc: SimpleNamespace) -> None:
     """The sync API's routes, on ``app`` (the lab's server's app, or a router of it)."""
     jobs = svc.jobs
+    commit_lock = threading.Lock()  # a job sent by a client is put in place one at a time
 
     def mine_entry(person):
         def mine(e: dict) -> bool:
@@ -390,8 +376,8 @@ def register(app, svc: SimpleNamespace) -> None:
             if rel is None:
                 raise HTTPException(422, tr("A file of this job has a path it may not have."))
             listed.append({"path": rel, "size": f.get("size"), "sha256": f.get("sha256"), "upload": str(f.get("upload") or "")})
-        part = jobs.root / f".{job_id}.sync-partial"
-        shutil.rmtree(part, ignore_errors=True)
+        # its own folder: a client sending the same job again (after a lost answer) doesn't spoil this one
+        part = jobs.root / f".{job_id}.{secrets.token_hex(4)}.sync-partial"
         try:
             for f in listed:
                 src = svc.incoming.take(f["upload"], dev, f["size"], f["sha256"])
@@ -405,17 +391,29 @@ def register(app, svc: SimpleNamespace) -> None:
             # what it shows is made again here (no raw HTML, its own files only, no date to come, its own uploads)
             from .clean import clean_record
 
+            kept: set[str] | None = None
+
             def foreign_upload(uid: str) -> bool:
+                nonlocal kept
                 if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", uid) and (svc.uploads.root / uid).exists():
                     return True
-                return any(uid in j._kept_upload_ids() for j in jobs.recent(10**9) if j.record)
+                if kept is None:  # every job's kept uploads, gathered once for this job's ids (not once per id)
+                    kept = {u for j in jobs.recent(10**9) if j.record for u in j._kept_upload_ids()}
+                return uid in kept
 
             rec = clean_record(rec, job_id, {f["path"] for f in listed}, foreign_upload)
             # who ran it is the device's person, whatever the record says; its backup is this server's own business
             rec = to_v1({**rec, "account": person.account, "user": person.name or rec.get("user") or "",
                          "device": dev["name"], "backed_up": None})
             write_json(part / "job.json", rec)
-            part.rename(jobs.root / job_id)
+            with commit_lock:
+                if (jobs.root / job_id).exists():  # the same job, sent twice at once: the first one is kept
+                    shutil.rmtree(part, ignore_errors=True)
+                    have = jobs.get(job_id)
+                    if have is not None and is_mine(have, person):
+                        return {"received": True, "already": True}
+                    raise HTTPException(409, tr("A job with that id is here already."))
+                part.rename(jobs.root / job_id)
         except BaseException:
             shutil.rmtree(part, ignore_errors=True)
             raise
@@ -449,7 +447,9 @@ def register(app, svc: SimpleNamespace) -> None:
         f = next((f for f in svc.registry.folders if f["name"] == name), None)
         if f is None:
             raise HTTPException(404, tr("No such tool source."))
-        return Response(tar_folder(Path(f["path"])), media_type="application/gzip")
+        if not Path(f["path"]).is_dir():  # being swapped for a newer copy this very moment: the client asks again
+            raise HTTPException(503, tr("This tool source is being updated: try again in a moment."))
+        return file_response(tar_file(Path(f["path"])))
 
     # ---- jobs a client sends for the server to run (a Blender render, say: §4.3) ----
     @app.post(f"{PREFIX}/remote-jobs", dependencies=SYNC)
@@ -551,7 +551,10 @@ def register(app, svc: SimpleNamespace) -> None:
             return {"none": True}
         rev, data = snap
         # a header is Latin-1 only, and a revision may name the lab's folders ("Protokoły/Metody"): percent-encoded
-        return Response(data, media_type="application/gzip", headers={"X-Revision": quote(rev, safe=":,/@;=+")})
+        headers = {"X-Revision": quote(rev, safe=":,/@;=+")}
+        if isinstance(data, Path):  # a temporary file the module made: sent from disk, then removed
+            return file_response(data, headers)
+        return Response(data, media_type="application/gzip", headers=headers)
 
     @app.get(f"{PREFIX}/modules/{{mid}}/files/{{rel:path}}", dependencies=SYNC)
     def module_file(mid: str, rel: str):
@@ -642,6 +645,15 @@ def requirements_of(folder: Path, man: dict) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# what a tool source's copy for a client never carries: git's files, caches, a local environment
+TAR_SKIP = frozenset({".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+                      "node_modules", ".DS_Store"})
+
+
+def _skipped(rel: Path, skip=TAR_SKIP) -> bool:
+    return any(part in skip for part in rel.parts)
+
+
 def folder_version(folder: Path, commit: str) -> str:
     """What identifies a tool source's contents: its commit, else (a folder without git) its files' sizes and times."""
     if commit:
@@ -651,38 +663,73 @@ def folder_version(folder: Path, commit: str) -> str:
     h = hashlib.sha256()
     for p in sorted(folder.rglob("*")):
         rel = p.relative_to(folder)
-        if p.is_file() and not any(part in (".git", "__pycache__") for part in rel.parts):
+        if p.is_file() and not _skipped(rel):
             st = p.stat()
             h.update(f"{rel.as_posix()}|{st.st_size}|{int(st.st_mtime)}\n".encode())
     return "folder-" + h.hexdigest()[:16]
 
 
-def tar_folder(folder: Path, skip=(".git", "__pycache__"), extra: dict | None = None) -> bytes:
-    """A folder as a .tar.gz (what a client unpacks into its own copy), without git's own files; ``extra``: more
-    files to put in (name → bytes)."""
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+def write_tar(out, folder: Path | None, skip=TAR_SKIP, extra: dict | None = None,
+              files: list[str] | None = None) -> None:
+    """Write a .tar.gz into the open binary file ``out``: ``extra`` (name → bytes) first, then ``folder``'s files
+    (only ``files``, relative paths, when given), never a link or a skipped folder."""
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
         for name, data in (extra or {}).items():
             info = tarfile.TarInfo(name)
             info.size, info.mtime = len(data), int(time.time())
             tar.addfile(info, io.BytesIO(data))
-        for p in sorted(folder.rglob("*")):
+        if folder is None:
+            return
+        paths = [folder / f for f in files] if files is not None else sorted(folder.rglob("*"))
+        for p in paths:
             rel = p.relative_to(folder)
-            if any(part in skip for part in rel.parts) or p.is_symlink():
+            if _skipped(rel, skip) or p.is_symlink():
                 continue
             if p.is_file():
                 tar.add(p, arcname=rel.as_posix(), recursive=False)
+
+
+def tar_folder(folder: Path, skip=TAR_SKIP, extra: dict | None = None) -> bytes:
+    """A folder as a .tar.gz in memory (small folders, tests); :func:`tar_file` for anything larger."""
+    buf = io.BytesIO()
+    write_tar(buf, folder, skip, extra)
     return buf.getvalue()
 
 
-def untar_into(data: bytes, dest: Path) -> None:
-    """Unpack a snapshot into a new folder beside ``dest``, then switch: the old copy is replaced only once the new
-    one is whole. Paths that would leave the folder are refused."""
+def tar_file(folder: Path | None, skip=TAR_SKIP, extra: dict | None = None, files: list[str] | None = None) -> Path:
+    """:func:`write_tar` into a temporary file (the caller removes it): a large folder is never held in memory."""
+    import tempfile
+
+    fd, name = tempfile.mkstemp(prefix="mp-sync-", suffix=".tar.gz")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            write_tar(out, folder, skip, extra, files)
+    except BaseException:
+        os.unlink(name)
+        raise
+    return Path(name)
+
+
+def file_response(path: Path, headers: dict | None = None):
+    """Send a temporary archive and remove it once sent."""
+    from starlette.background import BackgroundTask
+
+    return FileResponse(path, media_type="application/gzip", headers=headers,
+                        background=BackgroundTask(lambda: path.unlink(missing_ok=True)))
+
+
+def untar_into(data: bytes | Path, dest: Path) -> None:
+    """Unpack a snapshot (the .tar.gz's bytes, or its file) into a new folder beside ``dest``, then switch: the old
+    copy is replaced only once the new one is whole. Paths that would leave the folder are refused."""
     part = dest.with_name(dest.name + ".sync-partial")
+    old = dest.with_name(dest.name + ".sync-old")
+    if not dest.exists() and old.is_dir():  # a switch cut short last time: the old copy is the only one, keep it
+        os.replace(old, dest)
     shutil.rmtree(part, ignore_errors=True)
     part.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-        for m in tar.getmembers():
+    source = {"name": str(data)} if isinstance(data, Path) else {"fileobj": io.BytesIO(data)}
+    with tarfile.open(mode="r:gz", **source) as tar:
+        for m in tar:
             rel = Path(m.name)
             if rel.is_absolute() or ".." in rel.parts or not (m.isfile() or m.isdir()):
                 continue
@@ -695,7 +742,6 @@ def untar_into(data: bytes, dest: Path) -> None:
             if src is not None:
                 with target.open("wb") as f:
                     shutil.copyfileobj(src, f)
-    old = dest.with_name(dest.name + ".sync-old")
     shutil.rmtree(old, ignore_errors=True)
     if dest.exists():
         os.replace(dest, old)

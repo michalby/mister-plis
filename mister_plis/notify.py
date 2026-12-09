@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .jobstore import write_json
+from .fileio import write_json_atomic
 
 KEEP = 300  # notifications kept…
 MAX_AGE = 30 * 86400  # …for at most 30 days
@@ -145,8 +145,7 @@ class Notifications:
         d["items"] = [i for i in d["items"] if now - float(i.get("at") or 0) < MAX_AGE][-KEEP:]
         alive = {i["id"] for i in d["items"]}
         d["hidden"] = {k: [i for i in v if i in alive] for k, v in d["hidden"].items() if isinstance(v, list)}
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        write_json(self.path, d)
+        write_json_atomic(self.path, d, indent=None)
 
     # ---- adding one ----
     def add(self, kind: str, title: str, body: str = "", *, values: dict | None = None, translated: tuple[str, ...] = (),

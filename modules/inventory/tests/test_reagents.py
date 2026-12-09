@@ -185,8 +185,12 @@ def test_info_with_files_and_the_agents_questions(inv):
     p = inv.repo / "info" / f"{n['id']}.json"
     note = json.loads(p.read_text(encoding="utf-8"))
     note.update(status="question", thread=[{"id": "q1", "from": "agent", "user": "Inventory agent", "at": 1.0,
-                                            "text": "Is this label_no 117?", "ask": {"kind": "yes_no"}}])
+                                            "text": "Is this label_no 117?", "ask": {"kind": "yes_no"}}],
+                agent_note="an older remark")
     p.write_text(json.dumps(note), encoding="utf-8")
+    md = inv.info_markdown()  # what is copied for an agent: the question, that it waits, and the older remark
+    assert "waiting for an answer to the agent's question" in md and "asks for yes or no" in md
+    assert "not answered yet" in md and "agent's note: an older remark" in md
     with pytest.raises(ToolError):
         inv.reply_info(n["id"], "Ola", answer_to="q1", answer="maybe")
     r = inv.reply_info(n["id"], "Ola", answer_to="q1", answer="yes", text="the new bottle", files=[("lot.jpg", b"\xff\xd8 small")])
@@ -242,12 +246,6 @@ def test_sync_merges_the_workbook_cell_by_cell(tmp_path):
     assert "Ola" in _git(remote, "log", "--format=%an", "main") and inv.status()["ahead"] == 0
     _git(other, "pull", "-q")
     assert _cell(other, 1, "storage_exact_location") == "szafa A"
-    # the same cell changed differently: nothing changes here, the cell is named
-    inv.save({"storage_exact_location": "szafa B"}, user="Ola", rid="3")
-    _edit(other, 3, "storage_exact_location", "szafa C", "fenol moved")
-    r = inv.sync("Ola")
-    assert not r["ok"] and "label_no 3, storage_exact_location" in r["steps"][-1]["output"]
-    assert inv.get("3")["storage_exact_location"] == "szafa B" and not (inv.repo / ".git" / "MERGE_HEAD").exists()
 
 
 def test_without_a_workbook(tmp_path):

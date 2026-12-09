@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, background, labsetup, locale, role
+from . import __version__, background, labsetup, locale, role, updater
 from .config import settings
 from .registry import BrokenTool
 from .services import PKG, Services, build, load_modules, svc
@@ -46,6 +46,9 @@ async def lifespan(app: FastAPI):
     if svc.sync_client is not None and role.can("sync_client"):
         threading.Thread(target=svc.sync_client.run_forever, daemon=True, name="sync").start()
         svc.sync_client.wake()
+    stop_jobs = getattr(svc.jobs.runner, "stop_processes", None)
+    if stop_jobs is not None and stop_jobs not in updater.before_restart:  # a restart (an update) stops them too
+        updater.before_restart.append(stop_jobs)
     announce = role.can("announce") and os.environ.get("MISTER_PLIS_ANNOUNCE_PORT", "").isdigit()
     if announce:  # on the local network, for clients to find it
         from . import discovery

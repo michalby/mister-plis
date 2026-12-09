@@ -1,6 +1,7 @@
 """The sync's merge when both sides changed the repository: never left half-way, merged cells, two new rows under one
-number, notes and display settings changed on both sides, rows and columns removed on GitHub; and the workbook as
-people leave it (merged cells, a blank header cell), and an edit form's per-cell base."""
+number, notes and display settings changed on both sides (a note deleted on one side and changed on the other), the
+same cell changed on both sides and rows and columns removed on GitHub (GitHub's kept, the values from here in a note);
+and the workbook as people leave it (merged cells, a blank header cell), and an edit form's per-cell base."""
 
 import json
 
@@ -83,8 +84,7 @@ def test_nothing_is_saved_while_a_merge_is_left_open(both):
         inv.add_info("a note", "Ola")
     r = inv.sync("Ola")
     assert r["steps"][0]["name"] == "a sync that had stopped half-way was undone" and not _merging(inv)
-    assert not r["ok"] and "label_no 1, storage_exact_location" in r["steps"][-1]["output"]
-    assert inv.get("1")["storage_exact_location"] == "here"
+    assert r["ok"] and inv.get("1")["storage_exact_location"] == "there"
     inv.save({"cas_no": "x"}, "Ola", "2")  # saving works again
 
 
@@ -139,6 +139,25 @@ def test_notes_and_display_settings_changed_on_both_sides(both):
     assert [m.get("from") for m in note["thread"]] == ["agent", "person"] and note["status"] == "new"
     cfg = inv.config()
     assert cfg["quick"] == ["is_borrowed"] and cfg["list"] == ["label_no", "_title"]
+    # a note deleted on one side and changed on the other: the change wins, with the note's files
+    a = inv.add_info("label photo", "Ola", files=[("a.pdf", b"%PDF a")])
+    b = inv.add_info("another photo", "Ola", files=[("b.pdf", b"%PDF b")])
+    assert inv.sync("Ola")["ok"]
+    _git(other, "pull", "-q")
+    inv.delete_info(a["id"], "Ola")  # deleted here; the agent asks on GitHub
+    pa = other / "info" / f"{a['id']}.json"
+    pa.write_text(json.dumps({**json.loads(pa.read_text(encoding="utf-8")), "status": "question", "thread": [
+        {"id": "q2", "from": "agent", "at": 20.0, "text": "Which reagent?", "ask": {"kind": "text"}}]}), encoding="utf-8")
+    _git(other, "rm", "-rq", f"info/{b['id']}.json", f"info/files/{b['id']}")  # deleted there; a person replies here
+    _git(other, "commit", "-qam", "the agent asks; a note deleted")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    inv.reply_info(b["id"], "Ola", text="it's the agar")
+    r = inv.sync("Ola")
+    assert r["ok"] and "kept (deleted on one side, changed on the other)" in "\n".join(x["output"] for x in r["steps"]), r
+    kept = {x["id"]: x for x in inv.infos()}
+    assert kept[a["id"]]["thread"][0]["text"] == "Which reagent?" and kept[a["id"]]["status"] == "question"
+    assert kept[b["id"]]["thread"][0]["text"] == "it's the agar"
+    assert inv.info_file(a["id"], "a.pdf")[0].read_bytes() == b"%PDF a" and inv.info_file(b["id"], "b.pdf")[0].read_bytes() == b"%PDF b"
     # any other file changed on both sides: its own message, not "the same cells"
     (inv.repo / "AGENTS.md").write_text("ours\n", encoding="utf-8")
     inv.commit("agents", "Ola")
@@ -151,18 +170,43 @@ def test_notes_and_display_settings_changed_on_both_sides(both):
     assert not _merging(inv)
 
 
-def test_a_row_or_column_removed_on_github_and_changed_here_is_a_clash(both):
+def test_a_clash_keeps_githubs_value_and_the_one_from_here_in_a_note(both):
+    """The agent on GitHub and a person here change the same cells: the sync goes on, GitHub's values are kept, other
+    cells changed here are kept too, and a note about the row (for the lab and the agent) holds what was here. The same
+    for a row deleted on GitHub or a column removed there."""
     inv, other = both
+    inv.save({"producer_1_containers_count": 3, "agent_log": "Ola: one more bottle", "storage_exact_location": "szafa B"}, "Ola", "1")
+
+    def agent(ws):
+        ws.cell(row=2, column=_col(ws, "producer_1_containers_count")).value = 1
+        ws.cell(row=2, column=_col(ws, "agent_log")).value = "2026-12-09: [note x] producer_1_containers_count 2 → 1"
+    _github(other, agent, "the agent")
+    r = inv.sync("Ola")
+    assert r["ok"], r
+    assert "label_no 1: changed here and in the folder, differently" in "\n".join(x["output"] for x in r["steps"])
+    row = inv.get("1")
+    assert row["producer_1_containers_count"] == 1 and row["agent_log"].startswith("2026-12-09")
+    assert row["storage_exact_location"] == "szafa B"  # a cell only changed here: kept
+    note, = inv.infos("1")
+    assert note["user"] == "MISTER PLIS" and note["status"] == "new" and note["reagent_name"] == "aceton"
+    assert "producer_1_containers_count: kept “1”; here it was “3”" in note["text"]
+    assert "agent_log: kept “2026-12-09: [note x]" in note["text"] and "here it was “Ola: one more bottle”" in note["text"]
+    assert inv.history("1")[0]["subject"].startswith("Merge changes from the folder")
+    _git(other, "pull", "-q")  # sent: the agent sees the note, and the cells as GitHub had them
+    assert _cell(other, 1, "producer_1_containers_count") == 1 and _cell(other, 1, "storage_exact_location") == "szafa B"
+    assert any("here it was “3”" in json.loads(p.read_text(encoding="utf-8"))["text"] for p in (other / "info").glob("*.json"))
+    # a row deleted on GitHub (against the rules) and changed here: deleted, what was here in a note
     inv.save({"storage_exact_location": "szafa B"}, "Ola", "2")
     _github(other, lambda ws: ws.delete_rows(3), "agar is gone")
     r = inv.sync("Ola")
-    assert not r["ok"] and "label_no 2: deleted in the folder, changed here" in r["steps"][-1]["output"]
-    assert inv.get("2")["storage_exact_location"] == "szafa B"
-    inv.git("reset", "-q", "--hard", "origin/main")  # take GitHub's
-    inv.save({"cas_no": "50-00-0"}, "Ola", "1")
+    assert r["ok"] and "2" not in {i["id"] for i in inv.items()}, r
+    assert "storage_exact_location: the row was deleted in the folder; here it was “szafa B”" in inv.infos("2")[0]["text"]
+    # a column removed on GitHub and changed here
+    inv.save({"cas_no": "50-00-0"}, "Ola", "3")
     _github(other, lambda ws: ws.delete_cols(_col(ws, "cas_no")), "no CAS numbers")
     r = inv.sync("Ola")
-    assert not r["ok"] and "label_no 1, cas_no: changed here, but the column was removed in the folder" in r["steps"][-1]["output"]
+    assert r["ok"] and "cas_no" not in inv.get("3"), r
+    assert "cas_no: the column was removed in the folder; here it was “50-00-0”" in inv.infos("3")[0]["text"]
 
 
 def test_a_blank_header_cell_and_merged_cells_in_the_workbook(inv_here):
@@ -208,8 +252,8 @@ def test_sync_messages_and_checks_are_translated(both):
     st = inv.status()
     assert st["ahead"] == 1 and 0 < st["waiting_since"] <= time.time()
     _github(other, lambda ws: setattr(ws.cell(row=4, column=_col(ws, "storage_exact_location")), "value", "szafa C"))
-    pl = tr_text(inv.sync("Ola")["steps"][-1]["output"], "pl")
-    assert pl.startswith("Te same komórki zmieniono tutaj i w folderze") and "tutaj „szafa B”, w folderze „szafa C”" in pl
+    pl = tr_text("\n".join(x["output"] for x in inv.sync("Ola")["steps"]), "pl")
+    assert "label_no 3: zmieniony tutaj i w folderze, inaczej. Zostały wartości z folderu" in pl
 
 
 @pytest.fixture

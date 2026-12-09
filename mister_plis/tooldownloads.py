@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import github
 from .errors import ToolError
+from .fileio import write_json_atomic
 
 FORMAT = 1
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
@@ -54,10 +55,7 @@ class ToolDownloads:
         return {"format": FORMAT, "sources": sources, "bundled": bundled}
 
     def _write(self, d: dict) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.file)
+        write_json_atomic(self.file, d)
 
     def bundled(self) -> list[dict]:
         """bundled-tools.toml's sources, with what is known of each here: {name, url, tag, commit, on, have, error}."""

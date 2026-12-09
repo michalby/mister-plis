@@ -9,6 +9,7 @@
     if (!st.paired) return MP.t("Not connected to a lab server yet.");
     const parts = [MP.t("{lab} at {address}, as {person} on {device}.",
       { lab: st.lab_name || MP.t("The lab's server"), address: st.server, person: st.person, device: st.device })];
+    if (st.plain_http) parts.push(MP.t("The connection isn't encrypted (http): use the server's https address, or a VPN, outside a network you trust."));
     if (st.to_send) parts.push(MP.tn(st.to_send, "{n} job to send.", "{n} jobs to send."));
     if (st.waiting) parts.push(MP.tn(st.waiting, "{n} job waiting for the server.", "{n} jobs waiting for the server."));
     if (st.labels) parts.push(MP.tn(st.labels, "{n} labels print waiting.", "{n} labels prints waiting."));

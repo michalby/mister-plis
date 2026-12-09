@@ -249,8 +249,11 @@ reagents/
     and answers, and sets `status` back to `new`. Older versions ignore it (they show `text` only).
 
   Two changes of one note (here and on GitHub) are merged: the conversations and files joined, the answers kept, and
-  the status following who spoke last (a person's reply after the agent's last message: `new`; else `done`, then
-  `question`). Files are not in the copy the app on a computer gets; from 0.40.0 it fetches one from the server the
+  the status following what each side saw (from 0.45.3: a person's reply or answer one side hadn't seen: `new`; an
+  agent's question one side hadn't seen: `question`; else `done` if either side closed it). From 0.46, a note deleted
+  on one side and changed on the other is kept, with its files. A cell of the workbook changed differently on both
+  sides no longer stops the sync: GitHub's value is kept, and a new note from "MISTER PLIS" about that row lists the
+  value kept and the one from here. Files are not in the copy the app on a computer gets; from 0.40.0 it fetches one from the server the
   first time it is opened and keeps it in `<data>/modules/inventory/info-files/<note id>/<name>`.
 
   From commit `64e1771` on, `created` keeps microseconds (a float); before that it was whole seconds.
@@ -386,6 +389,14 @@ the new one is in its place.
 From 0.37 a job that failed, was cancelled or was interrupted is backed up too when it kept its input files
 (`inputs/`), so they are copied before retention deletes the job.
 
+### `<backup>/MISTER PLIS settings/` (from 0.46)
+
+Once a day, while the backups run without trouble, a copy of the lab's settings goes here: the same folder a snapshot
+before an update is (a transfer with `"kind": "settings"`: people, lab settings, the modules' settings; never
+`accounts.json` nor the secrets), named `<date> <time> settings`. The newest 14 are kept. They let a lab whose server
+disk died bring its settings back on a new one: copy one into the new server's `snapshots/` folder (beside its
+data folder); it is then listed with the snapshots on Settings → Server & updates, to be brought back.
+
 ### `<backup>/.mister-plis-backup.json` (from 0.37)
 
 Whose backup folder it is, written when the folder is chosen on Settings → Jobs & backup:
@@ -498,6 +509,10 @@ Written by `mister_plis/labsetup.py`. Missing means a server from before lab fil
                                               // none; a transfer keeps it (the same instance moved), a lab file never
                                               // holds it. A fresh install filled from a backup is a new instance.
 ```
+
+From 0.46, every change first keeps the file as it was in `lab.json.previous`. A `lab.json` that can't be read (a full
+disk, a copy cut short) is never taken for a new server: `lab.json.previous` is read instead, and without one the
+server counts as set up and says so in its log.
 
 ### The lab file (format 1)
 

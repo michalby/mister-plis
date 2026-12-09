@@ -172,6 +172,11 @@ def test_a_public_source_never_gets_the_token(tmp_path, ts, monkeypatch):
     lab = make_source(tmp_path, "lab", {"alpha": "A"})
     ts.add(lab.as_uri(), "lab", trusted=True)
     assert any(kw.get("credentials") for kw in calls)  # the lab's own: with the server's token
+    # nor the server's SSH keys, nor a token written into its address (kept and shown on the page otherwise)
+    with pytest.raises(ToolError, match="never with this server's SSH keys"):
+        ts.add("git@github.com:someone/tools.git", "ssh_pub")
+    with pytest.raises(ToolError, match="Leave the user name and token out"):
+        ts.add("https://someone:ghp_secret@github.com/someone/tools.git", "tok_pub", trusted=True)
 
 
 def test_updates_never_overwrite_edits_and_follow_branches(tmp_path, ts):
