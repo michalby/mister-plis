@@ -306,7 +306,7 @@ def convert(f: dict, v):
     return _line(v, 1000)
 
 
-class Inventory:
+class Inventory(gitutil.ManagedClone):
     """The reagents' workbook, and the repository it lives in (git, GitHub sync, info from the lab). The
     consumables (``Consumables`` below) are a second workbook in the same repository, sharing all of that."""
 
@@ -323,6 +323,10 @@ class Inventory:
     RENUMBERED = ("{key} {old} “{name}”, added here, is now {key} {new}: another reagent was added {where} under {old} "
                   "meanwhile. If a label with {old} was printed for it, print it again.")
     SHOWN = "Change how the reagents are shown"
+    REFUSED = ("GitHub didn't let the server use the reagents repository. On github.com edit the MISTER PLIS token "
+               "(Settings → Developer settings → Fine-grained tokens) → Repository access → add the reagents "
+               "repository with Contents: Read and write.")
+    REFUSED_SIGNS = (*gitutil.ManagedClone.REFUSED_SIGNS, "permission to", "denied")
 
     def __init__(self, data_path: Path, url: str = "", branch: str = "main", root: Path | None = None):
         self.main: Inventory = self   # the one that owns the repository: syncs, pushes, keeps the settings
@@ -427,8 +431,7 @@ class Inventory:
             return self.main.set_repository(url, branch)
         if self.github is not None:
             return self.github.set_repository(url, branch)
-        url = gitutil.address(gitutil.check_address(url))
-        branch = gitutil.check_branch(branch)
+        url, branch = gitutil.check_repository(url, branch)
         with self.lock:
             if (url, branch) == (self.url, self.branch):
                 self.save_settings(repo=url, branch=branch)
@@ -1125,31 +1128,8 @@ class Inventory:
         return "\n".join(lines) + "\n"
 
     # ---- GitHub ---------------------------------------------------------------------
-    @property
-    def remote_ref(self) -> str:
-        return f"origin/{self.branch}"
-
-    @property
-    def folder(self) -> Path | None:
-        """The repository's folder when it is on this machine (repo = a path), not on GitHub."""
-        return gitutil.local_folder(self.url)
-
     def _where(self, github: str, folder: str) -> str:
         return folder if self.folder else github
-
-    def _explain(self, out: str) -> str:
-        if self.folder:
-            why = gitutil.explain_local(out, self.folder)
-            return why + "\n\n" + out if why else out
-        low = out.lower()
-        if any(s in low for s in ("authentication failed", "could not read username", "repository not found", "403",
-                                  "terminal prompts disabled", "permission to", "denied")):
-            return ("GitHub didn't let the server use the reagents repository. On github.com edit the MISTER PLIS token "
-                    "(Settings → Developer settings → Fine-grained tokens) → Repository access → add the reagents "
-                    "repository with Contents: Read and write.\n\n" + out)
-        if "could not resolve host" in low or "unable to access" in low:
-            return "The server couldn't reach GitHub. Check its internet connection.\n\n" + out
-        return out
 
     def status(self) -> dict:
         if self.main is not self:
@@ -1355,11 +1335,7 @@ class Inventory:
             if self._merging():  # left by a crash: its half-merged files must not be saved as they are
                 self._abort_merge()
                 steps.append({"name": "a sync that had stopped half-way was undone", "ok": True, "output": ""})
-            code, cur = self.git("remote", "get-url", "origin")
-            if code != 0:
-                self.git("remote", "add", "origin", self.url)
-            elif cur.strip() != self.url:
-                self.git("remote", "set-url", "origin", self.url)
+            code, cur = self.point_origin(add=True)
             code, before = self.git("rev-parse", "--verify", "-q", self.remote_ref)
             return before.strip() if code == 0 and cur.strip() == self.url else ""
 
@@ -1626,16 +1602,7 @@ class Inventory:
     def auto_sync_loop(self) -> None:  # pragma: no cover - a background thread
         if self.on_client and self.github is None:
             return
-        last = 0.0
-        while True:
-            time.sleep(60)
-            m = self.settings()["auto_minutes"]
-            if self.url and m and time.time() - last >= m * 60:
-                last = time.time()
-                try:
-                    self.sync("MISTER PLIS")
-                except Exception as e:
-                    self.last_error = str(e)
+        self._auto_sync(lambda: self.settings()["auto_minutes"] if self.url else 0, lambda: self.sync("MISTER PLIS"))
 
 
 # ---- consumables: a second workbook in the same repository ------------------------------------------------

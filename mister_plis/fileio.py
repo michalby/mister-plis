@@ -5,6 +5,9 @@ The temporary name is unique, so two threads writing the same file never write i
 default) also flushes the file and its folder to the disk before and after the switch: a settings file is then either
 the old one or the new one after a power cut, never an empty one. A file written very often whose loss costs little
 (a job's record while it runs) may pass ``sync=False``.
+
+A folder is switched the same way (:func:`swap_folder`): written whole into a ``.partial`` folder beside it, then
+renamed into place, the one it replaces set aside first.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 from pathlib import Path
 
 
@@ -74,3 +78,17 @@ def sha256_of(path: Path) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def swap_folder(part: Path, dest: Path, old: Path | None = None, *, keep_old: bool = False) -> None:
+    """Put the finished folder ``part`` at ``dest``. When ``dest`` exists it is first renamed ``old`` (whatever was at
+    ``old`` is removed); that copy is removed once the new one is in place, or kept with ``keep_old``. Without ``old``,
+    ``dest`` must not exist (the rename fails otherwise). A switch cut short leaves the previous copy at ``old``."""
+    part, dest = Path(part), Path(dest)
+    if old is not None and dest.exists():
+        old = Path(old)
+        shutil.rmtree(old, ignore_errors=True)
+        os.replace(dest, old)
+    os.replace(part, dest)
+    if old is not None and not keep_old:
+        shutil.rmtree(old, ignore_errors=True)

@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+from mister_plis import gitutil
 from mister_plis.modules import Module, NavItem, SettingsTab, SetupField, SetupGroup, plan_rows
 from mister_plis.storage import move_folder_once
 
@@ -47,7 +48,7 @@ def _migrate(inv, explicit=()) -> None:
     if "repo" not in stored and "repo" not in explicit and (inv.repo / ".git").is_dir():
         code, url = inv.git("remote", "get-url", "origin")
         url = url.strip() if code == 0 else ""
-        inv.save_settings(repo=re.sub(r"//[^@/]+@", "//", url))
+        inv.save_settings(repo=gitutil.redact(url))
     if "calculator" not in stored and "calculator" not in explicit and existing:
         inv.save_settings(calculator=OLD_CALCULATOR)
 
@@ -168,10 +169,9 @@ def _tool_id(v):
 
 
 def lab_settings(ctx, svc) -> dict:
-    from mister_plis.updater import _redact
 
     st = svc.inventory.settings()
-    return {"repo": _redact(svc.inventory.url), "branch": svc.inventory.branch, "push": st["push"],
+    return {"repo": gitutil.redact(svc.inventory.url), "branch": svc.inventory.branch, "push": st["push"],
             "auto_sync_minutes": st["auto_minutes"], "calculator": svc.calculator.tool_id}
 
 

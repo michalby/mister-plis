@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mister_plis import config, install, labsetup, storage
+from mister_plis import config, install, labfile, labsetup, storage
 from mister_plis.errors import ToolError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,7 +67,7 @@ def test_install_kind(monkeypatch, tmp_path):
 def test_the_instances_own_lab_files(monkeypatch, tmp_path):
     (tmp_path / "labs").mkdir()
     (tmp_path / "labs" / "ours.toml").write_text('[lab]\nname = "Our own lab"\n', encoding="utf-8")
-    monkeypatch.setattr(labsetup, "HOME", tmp_path)
+    monkeypatch.setattr(labfile, "HOME", tmp_path)
     files = labsetup.lab_files()
     assert {f["where"] for f in files} == {"code", "instance"}
     mine = [f for f in files if f["where"] == "instance"]
@@ -81,7 +81,7 @@ def test_the_instances_own_lab_files(monkeypatch, tmp_path):
 
 
 def test_lab_files_come_once_when_home_is_the_code_folder(monkeypatch):
-    monkeypatch.setattr(labsetup, "HOME", ROOT.resolve())  # without MISTER_PLIS_HOME (the tests have their own)
+    monkeypatch.setattr(labfile, "HOME", ROOT.resolve())  # without MISTER_PLIS_HOME (the tests have their own)
     assert {f["where"] for f in labsetup.lab_files()} == {"code"}
 
 

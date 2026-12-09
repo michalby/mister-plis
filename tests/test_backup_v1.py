@@ -164,7 +164,7 @@ def test_old_backups_can_be_updated(client, backup_dir):
 
 
 def test_a_table_too_big_for_excel_goes_to_csv_in_the_backup(client, tmp_path, backup_dir, monkeypatch):
-    from mister_plis import jobs as J
+    from mister_plis import joboutputs as J
     from mister_plis.app import backups
     from mister_plis.export import workbook
 

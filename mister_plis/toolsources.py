@@ -38,7 +38,7 @@ from pathlib import Path
 from . import credentials, gitutil
 from .config import ROOT, settings
 from .errors import ToolError
-from .fileio import write_json_atomic
+from .fileio import swap_folder, write_json_atomic
 
 MANIFEST = "mister-plis-tools.toml"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
@@ -207,11 +207,7 @@ class ToolSources:
                     raise ToolError(f"{s['url']} at {s['tag']} has no {MANIFEST}: it isn't a tool source.")
                 shutil.rmtree(part / ".git", ignore_errors=True)
                 (part / BUNDLED_MARK).write_text(json.dumps({"url": s["url"], "tag": s["tag"], "commit": head}), encoding="utf-8")
-                if dest.exists():
-                    previous = self.bundled_root / f"{s['name']}.previous"
-                    shutil.rmtree(previous, ignore_errors=True)
-                    dest.rename(previous)
-                part.rename(dest)
+                swap_folder(part, dest, self.bundled_root / f"{s['name']}.previous", keep_old=True)
                 self.errors.pop(s["name"], None)
                 fetched.append(s["name"])
             except (ToolError, OSError) as e:
@@ -402,7 +398,7 @@ class ToolSources:
             if code != 0:
                 gitutil.remove_clone(part)
                 raise ToolError(f"The pinned commit isn't there: {out}")
-        part.rename(dest)
+        swap_folder(part, dest)
 
     def ensure_cloned(self, timeout: float = 120) -> None:
         """Clone every enabled source that isn't here yet (at start; errors are kept for the page)."""
@@ -712,13 +708,9 @@ class ToolSources:
             return {"ok": False, "installed": False, "output": (r.stdout + r.stderr)[-3000:]}
         part.mkdir(parents=True, exist_ok=True)
         (part / MARKER).write_text(json.dumps({**_build_key(req), "installed_at": time.time()}, indent=1), encoding="utf-8")
-        old_dir = None
-        if dest.exists():  # the packages of before: set aside, then removed (they are rebuilt whenever needed)
-            old_dir = dest.with_name(f"{dest.name}.replaced-{hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]}")
-            dest.rename(old_dir)
-        part.rename(dest)
-        if old_dir is not None:
-            shutil.rmtree(old_dir, ignore_errors=True)  # Windows: a package in use stays until the next start
+        # the packages of before: set aside, then removed (they are rebuilt whenever needed; on Windows a package in
+        # use stays until the next start)
+        swap_folder(part, dest, dest.with_name(f"{dest.name}.replaced-{hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]}"))
         return {"ok": True, "installed": True, "output": (r.stdout + r.stderr)[-3000:]}
 
 

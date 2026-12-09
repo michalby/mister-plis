@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .. import access
 from ..errors import ToolError
+from ..fileio import swap_folder
 from ..i18n import tr
 from ..jobformat import to_v1
 from ..jobs import ACTIVE, _valid_id
@@ -742,8 +743,4 @@ def untar_into(data: bytes | Path, dest: Path) -> None:
             if src is not None:
                 with target.open("wb") as f:
                     shutil.copyfileobj(src, f)
-    shutil.rmtree(old, ignore_errors=True)
-    if dest.exists():
-        os.replace(dest, old)
-    os.replace(part, dest)
-    shutil.rmtree(old, ignore_errors=True)
+    swap_folder(part, dest, old)

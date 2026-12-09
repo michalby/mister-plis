@@ -6,9 +6,9 @@ A module of MISTER PLIS (mister_plis/modules.py): the base doesn't know it by na
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
+from mister_plis import gitutil
 from mister_plis.modules import Module, NavItem, SettingsTab, SetupField, SetupGroup, plan_rows
 from mister_plis.storage import move_folder_once
 
@@ -43,7 +43,7 @@ def _migrate(nb, explicit=()) -> None:
     if "repo" not in nb.stored() and "repo" not in explicit:
         code, url = nb.git("remote", "get-url", "origin")
         if code == 0 and url.strip():
-            nb._save_settings(repo=re.sub(r"//[^@/]+@", "//", url.strip()))
+            nb._save_settings(repo=gitutil.redact(url.strip()))
     if "folders" not in nb._settings():
         nb._save_settings(folders=list(OLD_FOLDERS))
 
@@ -129,9 +129,8 @@ def _auto(v):
 
 
 def lab_settings(ctx, nb) -> dict:
-    from mister_plis.updater import _redact
 
-    return {"repo": _redact(nb.url), "branch": nb.branch, "folders": nb.folders(), "auto_sync_minutes": nb.auto_minutes()}
+    return {"repo": gitutil.redact(nb.url), "branch": nb.branch, "folders": nb.folders(), "auto_sync_minutes": nb.auto_minutes()}
 
 
 def configure(ctx, nb, values: dict, apply: bool, who: str = "") -> list[dict]:

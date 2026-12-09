@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 from openpyxl import load_workbook
 
+from mister_plis import joboutputs
 from mister_plis import jobs as J
 from mister_plis.jobformat import read_job, to_v1
 from mister_plis.jobs import JobManager, UploadStore
@@ -70,7 +71,7 @@ def test_tables_are_kept_in_full(tmp_path):
 
 
 def test_a_table_too_big_for_excel_is_kept_as_csv_only(tmp_path, monkeypatch):
-    monkeypatch.setattr(J, "XLSX_ROWS", 100)
+    monkeypatch.setattr(joboutputs, "XLSX_ROWS", 100)
     m = _manager(tmp_path)
     job = _run(m, _tool(rows=600, download=None))
     table = next(o for o in job.outputs if o["kind"] == "table")

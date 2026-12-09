@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.46.1 — 2026-12-09
+
+- Nothing a lab will notice: the code was tidied (one way to switch a folder into place, what the notebook's and the
+  inventory's git copies share in one place, `jobs.py`, `labsetup.py` and the sync client split into smaller files).
+
 ## 0.46.0 — 2026-12-09
 
 - **The lab's settings are copied to the backup folder once a day** (`<backup>/MISTER PLIS settings/`, the newest 14),

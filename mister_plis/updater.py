@@ -50,8 +50,7 @@ def git(*args: str, timeout: float = 60) -> tuple[int, str]:
     return gitutil.run(*args, cwd=ROOT, timeout=timeout, credentials=bool(args) and args[0] in _NETWORK)
 
 
-def _redact(url: str) -> str:
-    return re.sub(r"//[^@/]+@", "//", url)
+_redact = gitutil.redact
 
 
 def head_info(ref: str = "HEAD") -> dict:

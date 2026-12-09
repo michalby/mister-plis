@@ -253,3 +253,80 @@ def set_aside(folder: Path) -> Path:
         target, n = folder.with_name(f"{folder.name}.before-{stamp}-{n}"), n + 1
     folder.rename(target)
     return target
+
+
+def redact(url: str) -> str:
+    """A repository address without a user name or token in it (``https://user:token@host/…`` → ``https://host/…``)."""
+    return re.sub(r"//[^@/]+@", "//", url)
+
+
+def check_repository(url, branch) -> tuple[str, str]:
+    """A repository a person or a lab file chose (:func:`check_address`, :func:`check_branch`), as git should get it."""
+    return address(check_address(url)), check_branch(branch)
+
+
+# ---- a clone the server keeps of a lab repository ------------------------------------------------------------------
+
+class ManagedClone:
+    """What the server's own copies of one lab repository share (kept by a module; the subclass has
+    ``url``, ``branch``, ``last_error`` and ``git(*args)`` run in its copy): the remote branch, the folder when the
+    repository is on this machine, git's errors in plain words, ``origin`` kept pointing at the chosen repository, and
+    the loop that syncs every so often. The subclass names its repository in ``REFUSED`` (what to do when GitHub says
+    no) and the words of git's answer that mean it in ``REFUSED_SIGNS``."""
+
+    url: str
+    branch: str
+    last_error: str
+    REFUSED = ""
+    REFUSED_SIGNS: tuple[str, ...] = ("authentication failed", "could not read username", "repository not found",
+                                      "terminal prompts disabled", "403")
+    UNREACHABLE = "The server couldn't reach GitHub. Check its internet connection."
+
+    def git(self, *args: str, **kw) -> tuple[int, str]:  # pragma: no cover - every subclass has its own
+        raise NotImplementedError
+
+    @property
+    def remote_ref(self) -> str:
+        return f"origin/{self.branch}"
+
+    @property
+    def folder(self) -> Path | None:
+        """The repository's folder when it is on this machine (repo = a path), not on GitHub."""
+        return local_folder(self.url)
+
+    def _explain(self, out: str) -> str:
+        if self.folder:
+            why = explain_local(out, self.folder)
+            return why + "\n\n" + out if why else out
+        low = out.lower()
+        if self.REFUSED and any(s in low for s in self.REFUSED_SIGNS):
+            return self.REFUSED + "\n\n" + out
+        if "could not resolve host" in low or "unable to access" in low:
+            return self.UNREACHABLE + "\n\n" + out
+        return out
+
+    def point_origin(self, add: bool = False) -> tuple[int, str]:
+        """``origin`` set to the chosen repository (it may have changed in config.toml or on the Settings page since the
+        copy was made); ``add``: added when the copy has none. Returns ``git remote get-url origin`` as it was."""
+        code, current = self.git("remote", "get-url", "origin")
+        if code != 0 and add:
+            self.git("remote", "add", "origin", self.url)
+        elif code != 0 or current.strip() != self.url:
+            self.git("remote", "set-url", "origin", self.url)
+        return code, current
+
+    def _auto_sync(self, minutes, sync, synced_at=lambda: 0.0, running=lambda: True) -> None:  # pragma: no cover - a background thread
+        """Every minute while ``running()``: ``sync()`` once ``minutes()`` (0: off) have passed since the last sync
+        (``synced_at()``) or the last try — a failing sync (no network, no token) waits a whole interval too."""
+        import time
+
+        tried = 0.0
+        while running():
+            time.sleep(60)
+            m = minutes()
+            if m and time.time() - max(synced_at(), tried) >= m * 60:
+                tried = time.time()
+                try:
+                    sync()
+                except Exception as e:
+                    self.last_error = str(e)

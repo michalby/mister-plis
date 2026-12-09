@@ -24,14 +24,14 @@ from typing import Any, Callable
 from .errors import ToolError
 from .i18n import phrases, tr
 from .inputs import File as FileInput
-from .inputs import UploadedFile
 from .jobformat import JOB_FILE, V0_FILE, read_job, record_file
 from .jobstore import JobStore, folder_size, result_names, write_json
-from .outputs import Table as TableOutput
-from .outputs import coerce_outputs, printable, translate_output
+from .joboutputs import XLSX_COLS, XLSX_ROWS, _json_safe, _keep_table, render_outputs  # noqa: F401  (their old home)
+from .outputs import printable, translate_output
 from .prefs import DEFAULTS as DEFAULT_PREFS
 from .prefs import signed_in_account
 from .toolkit import RunContext, Tool, safe_filename
+from .uploads import ORIGINAL_NAME, TooLarge, UploadStore, _shown_name, _valid_id  # noqa: F401  (their old home)
 
 ACTIVE = ("queued", "running")
 WAITING = "waiting"  # a client's job for the server, not sent yet (mister_plis/sync)
@@ -69,19 +69,6 @@ KEEP_INPUTS_BYTES = 200 * 1024 * 1024  # input files above this (in total, per j
 MAX_LOADED = 200  # finished jobs whose results stay loaded in memory
 # What a finished job reads from its job.json when first needed (the rest comes from its index row).
 HEAVY = ("params", "files", "outputs", "saved_logs", "phrases", "inputs", "prefs", "provenance")
-# Excel's limits: a table beyond them is kept as .csv instead
-XLSX_ROWS, XLSX_COLS = 1_048_576, 16_384
-
-
-def _json_safe(v: Any) -> Any:
-    """NaN / ±inf are not valid JSON — turn them into null so one odd number can't break a result page."""
-    if isinstance(v, float):
-        return v if v == v and v not in (float("inf"), float("-inf")) else None
-    if isinstance(v, dict):
-        return {k: _json_safe(x) for k, x in v.items()}
-    if isinstance(v, (list, tuple)):
-        return [_json_safe(x) for x in v]
-    return v
 
 
 def _provenance(rec: dict) -> dict:
@@ -97,10 +84,6 @@ def _new_id() -> str:
     return datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
 
 
-def _valid_id(s: str) -> bool:
-    return bool(s) and all(c.isalnum() or c == "-" for c in s) and len(s) < 64
-
-
 def clean_text(s: Any, limit: int) -> str:
     """One line of free text from a form or cookie: single spaces, at most ``limit`` characters."""
     return " ".join(str(s or "").split())[:limit]
@@ -110,83 +93,6 @@ def name_part(s: str) -> str:
     """A person's name or a keyword as a piece of a file name: "WT vs mutant" → "WT-vs-mutant"."""
     keep = "".join(c if c.isalnum() or c in "-.()" else " " for c in s)
     return "-".join(keep.split()).strip(".-")
-
-
-# --- uploads -----------------------------------------------------------------
-
-
-ORIGINAL_NAME = ".name"  # in an upload's folder: the file's name as it was uploaded, when the stored name differs
-
-
-def _shown_name(filename: str) -> str:
-    """The name to show for an uploaded file: as it was, letters normalised, without folders or control characters."""
-    import unicodedata
-
-    name = unicodedata.normalize("NFC", str(filename or "")).replace("\\", "/").rsplit("/", 1)[-1]
-    return "".join(c for c in name if c.isprintable()).strip()[:255] or "upload"
-
-
-class TooLarge(ToolError):
-    """An upload larger than the lab allows (``limit``: bytes)."""
-
-    def __init__(self, limit: int):
-        super().__init__(f"The file is larger than the {limit // (1024 * 1024)} MB this lab allows.")
-        self.limit = limit
-
-
-class UploadStore:
-    def __init__(self, root: Path):
-        self.root = root
-        root.mkdir(parents=True, exist_ok=True)
-        # (upload id) → True if the file was put back (from a job that kept a copy of it); set by JobManager
-        self.restore: Callable[[str], bool] | None = None
-
-    def save(self, filename: str, stream, limit: int | None = None) -> UploadedFile:
-        """Keep an uploaded file; :class:`TooLarge` (nothing kept) when it has more than ``limit`` bytes."""
-        uid = secrets.token_hex(8)
-        d = self.root / uid
-        d.mkdir(parents=True)
-        dest = d / safe_filename(filename or "upload")
-        size = 0
-        with dest.open("wb") as f:
-            while chunk := stream.read(1024 * 1024):
-                size += len(chunk)
-                if limit is not None and size > limit:
-                    break
-                f.write(chunk)
-        if limit is not None and size > limit:
-            shutil.rmtree(d, ignore_errors=True)
-            raise TooLarge(limit)
-        shown = _shown_name(filename)
-        if shown != dest.name:  # the name as uploaded ("pomiar 3+4: 5 µl.csv"), for UploadedFile.display_name
-            (d / ORIGINAL_NAME).write_text(shown, encoding="utf-8")
-        return UploadedFile(uid, dest.name, dest, dest.stat().st_size, shown)
-
-    def get(self, uid: str) -> UploadedFile:
-        if not _valid_id(uid):
-            raise ToolError("invalid upload id")
-        d = self.root / uid
-
-        def files():  # (a name starting with "." is ours: the name as uploaded, a file being put back)
-            return [p for p in d.iterdir() if p.is_file() and not p.name.startswith(".")] if d.is_dir() else []
-
-        found = files()
-        if not found and self.restore and self.restore(uid):  # expired, but a job kept a copy (re-running it)
-            found = files()
-        if not found:
-            raise ToolError("uploaded file has expired — please upload it again")
-        p = found[0]
-        try:
-            shown = (d / ORIGINAL_NAME).read_text(encoding="utf-8").strip()[:300]
-        except OSError:
-            shown = ""
-        return UploadedFile(uid, p.name, p, p.stat().st_size, shown)
-
-    def cleanup(self, max_age_s: float) -> None:
-        cutoff = time.time() - max_age_s
-        for d in self.root.iterdir():
-            if d.is_dir() and d.stat().st_mtime < cutoff:
-                shutil.rmtree(d, ignore_errors=True)
 
 
 # --- jobs ----------------------------------------------------------------------
@@ -852,85 +758,3 @@ class JobManager:
         if work in p.parents and p.is_file():
             return p
         return None
-
-
-def render_outputs(job: Job, result: Any) -> list[dict]:
-    """A tool's result → the job's outputs (JSON), its files named and written into the job folder. Runs where the
-    files are: in the server's process, or in a job's own process (mister_plis/jobproc.py)."""
-    ctx = job.ctx
-    assert ctx is not None
-    used: set[Path] = set()
-    renamed: dict[Path, Path] = {}
-    work = job.workdir.resolve()
-
-    def free(folder: Path, name: str) -> Path:
-        """``folder/name`` with the date / name / keyword prefix, numbered if it is taken."""
-        base = Path(job.file_name(name))
-        p, n = folder / base, 2
-        while p.exists() or p in used:
-            p = folder / f"{base.stem}-{n}{base.suffix}"
-            n += 1
-        used.add(p)
-        return p
-
-    def save(name: str, data: bytes) -> Path:
-        p = free(ctx.outdir, name)
-        p.write_bytes(data)
-        return p
-
-    def place(path: Path) -> Path:
-        """Give a result file its "<date>_<who>_<keyword>_<name>" name (an upload is copied in)."""
-        path = Path(path).resolve()
-        if path not in renamed:
-            if work not in path.parents:
-                dest = free(ctx.outdir.resolve(), path.name)
-                shutil.copy2(path, dest)
-            elif path.name != job.file_name(path.name):
-                dest = free(path.parent, path.name)
-                path.rename(dest)
-            else:
-                dest = path
-            renamed[path] = dest
-        return renamed[path]
-
-    def url_for(path: Path) -> str:
-        rel = place(path).relative_to(work).as_posix()
-        return f"/api/jobs/{job.id}/files/{rel}"
-
-    outputs = coerce_outputs(result)
-    for o in outputs:  # rename before rendering: File / Image / Video read the file's name and size
-        if isinstance(getattr(o, "src", None), (str, Path)):
-            o.src = place(o.src)
-    # every file offered for download is named this way; files inside zips keep their names
-    rendered = []
-    for i, o in enumerate(outputs):
-        d = _json_safe(o.render(url_for, save))
-        if job.record and isinstance(o, TableOutput):
-            d["file"] = _keep_table(o, job.workdir, i)  # the whole table, whatever the page shows
-            if isinstance(d.get("download"), dict):
-                d["download"]["derived"] = "table"  # the same data again, as the tool offers it
-        rendered.append(d)
-    return rendered
-
-
-def _keep_table(o: TableOutput, workdir: Path, index: int) -> str:
-    """Write a result table in full to ``tables/NN_<title>.xlsx`` — or ``.csv`` when it doesn't fit Excel's limits
-    (never both). Returns the path inside the job folder."""
-    import pandas as pd
-
-    from .excel import csv_safe, long_text, write_table_workbook as write_workbook
-
-    df = o.df if isinstance(o.df, pd.DataFrame) else pd.DataFrame(o.df)
-    shown = df.reset_index() if o.index else df
-    title = str(o.title or "Table")
-    folder = workdir / "tables"
-    folder.mkdir(parents=True, exist_ok=True)
-    stem = f"{index + 1:02d}_{name_part(safe_filename(title))[:80] or 'Table'}"
-    too_big = len(shown) + 1 > XLSX_ROWS or len(shown.columns) > XLSX_COLS or long_text(shown)
-    if too_big:
-        path = folder / f"{stem}.csv"
-        csv_safe(shown).to_csv(path, index=False)
-    else:
-        path = folder / f"{stem}.xlsx"
-        write_workbook(path, {title[:31] or "Table": shown})
-    return path.relative_to(workdir).as_posix()

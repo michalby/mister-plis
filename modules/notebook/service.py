@@ -22,8 +22,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mister_plis import gitutil, updater
+from mister_plis import gitutil
 from mister_plis.errors import ToolError
+from mister_plis.fileio import swap_folder
 from .obsidian import NoteRef, Renderer, fold, norm, plain_text, title_of
 
 DEFAULT_FOLDERS: list[str] = []  # none until the lab chooses (Settings → Lab notebook, or a lab file)
@@ -39,18 +40,6 @@ def _nfc(s: str) -> str:
 
 
 from mister_plis.gitutil import credential_args as _credential_args  # noqa: E402,F401  (one token for every repository)
-
-
-def _explain(out: str) -> str:
-    low = out.lower()
-    if any(s in low for s in ("authentication failed", "could not read username", "repository not found",
-                              "terminal prompts disabled", "403", "invalid username or password")):
-        return ("GitHub didn't let the server read the notebook repository. On github.com edit the MISTER PLIS "
-                "token (Settings → Developer settings → Fine-grained tokens) → Repository access → add the "
-                "notebook repository with Contents: Read-only. No change is needed on the Mac.\n\n" + out)
-    if "could not resolve host" in low or "unable to access" in low:
-        return "The server couldn't reach GitHub. Check its internet connection.\n\n" + out
-    return out
 
 
 def _sparse_pattern(path: str, folder: bool) -> str:
@@ -182,7 +171,12 @@ class Index:
         return ("…" if start else "") + plain[start:start + width].strip() + ("…" if start + width < len(plain) else "")
 
 
-class Notebook:
+class Notebook(gitutil.ManagedClone):
+    REFUSED = ("GitHub didn't let the server read the notebook repository. On github.com edit the MISTER PLIS "
+               "token (Settings → Developer settings → Fine-grained tokens) → Repository access → add the "
+               "notebook repository with Contents: Read-only. No change is needed on the Mac.")
+    REFUSED_SIGNS = (*gitutil.ManagedClone.REFUSED_SIGNS, "invalid username or password")
+
     def __init__(self, data_path: Path, url: str, branch: str, root: Path | None = None):
         self.root = root or data_path / "notes"  # as a module: <data>/modules/notebook
         self.vault = self.root / "vault"
@@ -202,21 +196,6 @@ class Notebook:
         if self.copy_mode:
             return (self.vault / self.COPY_MARK).is_file()
         return bool(self.url)
-
-    @property
-    def remote_ref(self) -> str:
-        return f"origin/{self.branch}"
-
-    @property
-    def folder(self) -> Path | None:
-        """The vault's folder when it is on this machine (repo = a path), not on GitHub."""
-        return gitutil.local_folder(self.url)
-
-    def _explain(self, out: str) -> str:
-        if self.folder:
-            why = gitutil.explain_local(out, self.folder)
-            return why + "\n\n" + out if why else out
-        return _explain(out)
 
     # ---- settings ---------------------------------------------------------------------
     def _settings(self) -> dict:
@@ -241,8 +220,7 @@ class Notebook:
     def set_repository(self, url: str, branch: str = "main") -> dict:
         """Read another repository (or none: "" turns the notebook off), at once. The old copy is renamed
         ``vault.before-<date>`` (never deleted); the new one is downloaded at the next sync."""
-        url = gitutil.address(gitutil.check_address(url))
-        branch = gitutil.check_branch(branch)
+        url, branch = gitutil.check_repository(url, branch)
         with self._lock:
             if (url, branch) == (self.url, self.branch):
                 self._save_settings(repo=url, branch=branch)
@@ -273,18 +251,8 @@ class Notebook:
         return m
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - a background thread
-        tried = 0.0  # a failing sync (no network, no token) waits a whole interval too
-        while not self.copy_mode:
-            time.sleep(60)
-            m = self.auto_minutes()
-            if not (self.enabled and m):
-                continue
-            if time.time() - max(self._settings().get("synced_at") or 0, tried) >= m * 60:
-                tried = time.time()
-                try:
-                    self.sync()
-                except Exception as e:
-                    self.last_error = str(e)
+        self._auto_sync(lambda: self.auto_minutes() if self.enabled else 0, self.sync,
+                        synced_at=lambda: self._settings().get("synced_at") or 0, running=lambda: not self.copy_mode)
 
     def folders(self) -> list[str]:
         f = self._settings().get("folders")
@@ -332,16 +300,13 @@ class Notebook:
             self.git("config", k, v, cwd=tmp)
         (tmp / ".git" / "info").mkdir(exist_ok=True)
         (tmp / ".git" / "info" / "sparse-checkout").write_text("", encoding="utf-8")
-        tmp.rename(self.vault)
+        swap_folder(tmp, self.vault)
         return 0, out
 
     def _fetch(self) -> tuple[int, str]:
         if not self.cloned():
             return self._clone()
-        # the repository may have changed in config.toml since the first download
-        code, current = self.git("remote", "get-url", "origin")
-        if code != 0 or current.strip() != self.url:
-            self.git("remote", "set-url", "origin", self.url)
+        self.point_origin()
         return self.git("fetch", "--prune", "origin", f"+refs/heads/{self.branch}:refs/remotes/origin/{self.branch}", timeout=300)
 
     def _ls(self, ref: str) -> list[str]:
@@ -411,7 +376,7 @@ class Notebook:
     # ---- what the System page calls ----------------------------------------------------------
     def status_light(self) -> dict:
         """What the notes panel shows in its header (no git calls)."""
-        return {"repo": updater._redact(self.url).rsplit("/", 1)[-1].removesuffix(".git"),
+        return {"repo": gitutil.redact(self.url).rsplit("/", 1)[-1].removesuffix(".git"),
                 "synced_at": self._settings().get("synced_at")}
 
     def status(self) -> dict:
@@ -419,7 +384,7 @@ class Notebook:
         d = {
             "enabled": self.enabled,
             "locked": bool(getattr(self, "locked", None)),
-            "repo": updater._redact(self.url),
+            "repo": gitutil.redact(self.url),
             "folder": str(self.folder or ""),
             "branch": self.branch,
             "folders": self.folders(),
