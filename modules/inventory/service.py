@@ -1308,6 +1308,8 @@ class Inventory:
                 self.git("remote", "add", "origin", self.url)
             elif cur.strip() != self.url:
                 self.git("remote", "set-url", "origin", self.url)
+            code, before = self.git("rev-parse", "--verify", "-q", self.remote_ref)  # GitHub's branch at the last sync
+            before = before.strip() if code == 0 and cur.strip() == self.url else ""
         remote = step("git fetch", *fetch())
         if not remote:
             low = steps[-1]["output"].lower()
@@ -1324,6 +1326,11 @@ class Inventory:
                     self.git("branch", "-q", f"--set-upstream-to={self.remote_ref}")
                 else:
                     who = _line(user, 60) or "MISTER PLIS"
+                    if before and self.git("merge-base", "--is-ancestor", before, self.remote_ref)[0] == 1:
+                        # GitHub's history was rewritten (a force-push, e.g. to take out a file): follow it, never
+                        # push the old history back
+                        steps.append({"name": self._where("follow GitHub's rewritten history", "follow the folder's rewritten history"),
+                                      "ok": True, "output": self._follow_rewrite(before, who)})
                     args = ["-c", f"user.name={who}", "-c", f"user.email={EMAIL}", "merge", "--no-edit", "-m", self._where("Merge changes from GitHub", "Merge changes from the folder")]
                     if self.git("merge-base", "HEAD", self.remote_ref)[0] != 0:
                         args.append("--allow-unrelated-histories")
@@ -1406,9 +1413,10 @@ class Inventory:
 
     def _merge_info_file(self, path: str) -> str:
         """A note from the lab changed on both sides (people here, an agent on GitHub): both kept. The conversation
-        (``thread``) and the files are joined, every answer kept; the status follows who spoke last — a person's reply
-        or answer after the agent's last message opens the note again (``new``), else "done" wins, then the agent's
-        ``question``; both remarks (``agent_note``) kept."""
+        (``thread``) and the files are joined, every answer kept; the status (_merged_note_status) follows what each
+        side saw — a person's reply or answer one side never saw opens the note again (``new``), else "done" wins
+        unless the agent asked something the side that closed it never saw (``question``); both remarks
+        (``agent_note``) kept."""
         ours, theirs = self._stage_json(path, 2), self._stage_json(path, 3)
         if ours is None or theirs is None:  # deleted on one side: it stays deleted
             (self.repo / path).unlink(missing_ok=True)
@@ -1426,21 +1434,45 @@ class Inventory:
         files = {f.get("name"): f for side in (ours, theirs) for f in side.get("files") or [] if isinstance(f, dict)}
         if files:
             out["files"] = list(files.values())
-        agent = max((float(m.get("at") or 0) for m in msgs.values() if m.get("from") == "agent"), default=0.0)
-        person = max([float(m.get("at") or 0) for m in msgs.values() if m.get("from") != "agent"]
-                     + [float(m["answer"].get("at") or 0) for m in msgs.values() if isinstance(m.get("answer"), dict)], default=0.0)
-        done = theirs if theirs.get("status") == "done" else ours if ours.get("status") == "done" else None
-        if person and person > max(agent, float((done or {}).get("done_at") or 0)):
+        status = _merged_note_status(ours, theirs)
+        if status == "new":
             out.update(status="new", done_by="", done_at=None)
-        elif done is not None:
+        elif status == "done":
+            done = theirs if theirs.get("status") == "done" else ours
             out.update(status="done", done_by=done.get("done_by", ""), done_at=done.get("done_at"))
-        elif "question" in (ours.get("status"), theirs.get("status")):
-            out["status"] = "question"
+        elif status:
+            out["status"] = status
         notes = [n for n in dict.fromkeys(str(d.get("agent_note") or "").strip() for d in (theirs, ours)) if n]
         if notes:
             out["agent_note"] = "\n\n".join(notes)[:4000]
         _write_json(self.repo / path, out)
         return f"{path}: merged"
+
+    def _follow_rewrite(self, before: str, who: str) -> str:
+        """GitHub's branch no longer contains what it had at the last sync (``before``): this copy takes GitHub's
+        history, and the changes made here since the last sync (not yet sent) are made again on top of it. One that
+        no longer applies is left out — the old history stays under ``refs/mister-plis/rewritten/…``, so nothing is
+        lost. Returns what to tell the person."""
+        _, mine = self.git("rev-list", "--reverse", "--no-merges", f"{before}..HEAD")
+        backup = f"refs/mister-plis/rewritten/{time.strftime('%Y%m%d-%H%M%S')}"
+        self.git("update-ref", backup, "HEAD")
+        code, out = self.git("reset", "-q", "--hard", self.remote_ref)
+        if code != 0:
+            raise ToolError("Couldn't take GitHub's rewritten history:\n" + out)
+        left_out = []
+        for c in mine.split():
+            code, _ = self.git("-c", f"user.name={who}", "-c", f"user.email={EMAIL}", "cherry-pick", "--allow-empty",
+                               "--keep-redundant-commits", c)
+            if code != 0:
+                if self.git("cherry-pick", "--abort")[0] != 0:
+                    self.git("reset", "-q", "--hard", "HEAD")
+                left_out.append(self.git("log", "-1", "--format=%h %s", c)[1].strip())
+        for cat in self.catalogues():
+            cat._book = None
+        msg = f"The old history is kept as {backup}."
+        if left_out:
+            msg += " These changes made here clash with it and were left out (they are in the old history):\n" + "\n".join(left_out)
+        return msg
 
     def _resolve(self, who: str) -> tuple[bool, str]:
         """A merge stopped on conflicts: the workbook is merged cell by cell and its CSV rewritten, the display
@@ -1698,3 +1730,39 @@ class Consumables(Inventory):
 
     def auto_sync_loop(self) -> None:  # pragma: no cover - the reagents' loop syncs the repository
         return None
+
+
+def _person_parts(note: dict) -> dict:
+    """{("message"|"answer", message id): when} for what people wrote in a note's conversation."""
+    out = {}
+    for m in note.get("thread") or []:
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        if m.get("from") != "agent":
+            out[("message", m["id"])] = float(m.get("at") or 0)
+        if isinstance(m.get("answer"), dict):
+            out[("answer", m["id"])] = float(m["answer"].get("at") or 0)
+    return out
+
+
+def _merged_note_status(ours: dict, theirs: dict) -> str:
+    """A note's status after both sides changed it: "new", "done", "question", or "" (the merged file's own).
+    Decided by what each side had seen, never by comparing the two sides' clocks (the agent's computer and the
+    server's differ, and an agent's run takes a while): a person's message or answer that one side lacks was never
+    seen there, so a "done" or "question" from that side can't stand — unless the side that has it was itself closed
+    after it (the same person wrote, then closed)."""
+    def closed_after(side: dict, when: float) -> bool:
+        return side.get("status") == "done" and float(side.get("done_at") or 0) >= when
+
+    for a, b in ((ours, theirs), (theirs, ours)):
+        unseen = {k: t for k, t in _person_parts(a).items() if k not in _person_parts(b)}
+        if unseen and not closed_after(a, max(unseen.values())):
+            return "new"
+    done = theirs if theirs.get("status") == "done" else ours if ours.get("status") == "done" else None
+    if done is not None:
+        other = ours if done is theirs else theirs
+        seen = {m.get("id") for m in done.get("thread") or [] if isinstance(m, dict)}
+        asked = any(isinstance(m, dict) and m.get("from") == "agent" and isinstance(m.get("ask"), dict)
+                    and not m.get("answer") and m.get("id") not in seen for m in other.get("thread") or [])
+        return "question" if asked else "done"
+    return "question" if "question" in (ours.get("status"), theirs.get("status")) else ""

@@ -31,6 +31,18 @@ def test_catalogue_is_consistent():
         assert value.strip(), key
 
 
+def test_no_key_is_given_twice_in_a_catalogue():
+    """A key written twice in one dict: Python keeps the last value silently, so the first one never shows."""
+    import ast
+
+    for path in [*(ROOT / "mister_plis").rglob("locale/*.py"), *(ROOT / "modules").glob("*/locale/*.py")]:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Dict):
+                keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+                twice = sorted({k for k in keys if keys.count(k) > 1})
+                assert not twice, f"{path.name}: {twice}"
+
+
 def _literals():
     """Every text the pages and scripts translate: _("…") in templates, MP.t("…") / MP.tn(…) in scripts."""
     out = set()

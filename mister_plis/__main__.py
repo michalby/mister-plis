@@ -257,6 +257,14 @@ def account_command(argv: list[str]) -> int:
     ap.add_argument("--admin", action="store_true", help="add: an admin (may change Settings)")
     args = ap.parse_args(argv)
     store = accounts.Accounts(settings.data_path, settings.secrets_path)
+
+    def revoke(acct: dict) -> None:  # as on the server (services.py): the account's computers sign in again
+        from .sync.devices import Devices
+
+        if acct.get("id"):
+            Devices(settings.secrets_path).remove_account(account=acct["id"])
+
+    store.on_password_changed = revoke
     try:
         if args.what == "list":
             for a in store.list():
@@ -277,7 +285,7 @@ def account_command(argv: list[str]) -> int:
         else:
             password = store.reset_password(args.name, "command line")
             print(f"New temporary password for {args.name} (they choose their own at sign-in): {password}")
-        print("The server picks this up at once; no restart needed.")
+        print("The server picks this up at once (their sessions and paired computers end); no restart needed.")
         return 0
     except ToolError as e:
         print(str(e), file=sys.stderr)

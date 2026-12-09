@@ -129,6 +129,12 @@ PL: dict[str, str] = {
     'Manufacturer': 'Producent',
     'marked by {name}': 'zaznaczył(a): {name}',
     "merge GitHub's changes": 'połącz zmiany z GitHuba',
+    "follow GitHub's rewritten history": 'przyjmij przepisaną historię z GitHuba',
+    "follow the folder's rewritten history": 'przyjmij przepisaną historię z folderu',
+    'The old history is kept as {ref}.': 'Dawna historia jest zachowana jako {ref}.',
+    'These changes made here clash with it and were left out (they are in the old history):':
+        'Te zmiany zrobione tutaj kolidują z nią i zostały pominięte (są w dawnej historii):',
+    "Couldn't take GitHub's rewritten history:": 'Nie udało się przyjąć przepisanej historii z GitHuba:',
     "merge GitHub's changes, cell by cell": 'połącz zmiany z GitHuba, komórka po komórce',
     'Move left (up)': 'Przesuń w lewo (w górę)',
     'Move right (down)': 'Przesuń w prawo (w dół)',

@@ -142,6 +142,7 @@ class Accounts:
         self.audit_file = data_path / "audit.log"
         self.lock = threading.RLock()
         self._sessions: list[dict] | None = None  # cached (checked on every request)
+        self._sessions_stamp: int | None = None  # the sessions file's mtime when cached: another process may change it
         self._cache: tuple[float, list[dict]] | None = None  # (file's mtime, accounts)
         # an account's password was reset or changed (set by the app: its paired computers are removed)
         self.on_password_changed: Callable[[dict], None] = lambda acct: None
@@ -308,13 +309,24 @@ class Accounts:
         self._change(name, last_sign_in=_now())
 
     # ---- sessions ----
+    def _stamp(self) -> int | None:
+        try:
+            return self.sessions_file.stat().st_mtime_ns
+        except OSError:
+            return None
+
     def _load_sessions(self) -> list[dict]:
-        if self._sessions is None:
+        """The sessions, read again when the file changed under us (``account reset`` on the command line runs in a
+        process of its own: the sessions it ends must end on the running server too, at once)."""
+        stamp = self._stamp()
+        if self._sessions is None or stamp != self._sessions_stamp:
             self._sessions = _read(self.sessions_file, "sessions")
+            self._sessions_stamp = stamp
         return self._sessions
 
     def _save_sessions(self) -> None:
         _write_private(self.sessions_file, {"format": FORMAT, "sessions": self._sessions or []})
+        self._sessions_stamp = self._stamp()
 
     @staticmethod
     def _key(token: str) -> str:
@@ -344,7 +356,10 @@ class Accounts:
             s = next((s for s in self._load_sessions() if hmac.compare_digest(s.get("key", ""), key)), None)
             if s is None:
                 return None
-            if now - s.get("seen", 0) > self._idle_limit(s):
+            acct = self.get(s["name"])
+            # started before its password was reset (by another process, or a sessions file restored from a backup)
+            if now - s.get("seen", 0) > self._idle_limit(s) or \
+                    (acct is not None and s.get("started", 0) < float(acct.get("reset_at") or 0)):
                 self._sessions = [x for x in self._sessions if x is not s]
                 self._save_sessions()
                 return None

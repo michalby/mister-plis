@@ -245,3 +245,48 @@ def test_a_git_lock_is_never_taken_for_nothing_changed_and_a_stale_one_is_cleare
     assert not lock.exists() and inv.get("2")["cas_no"] == "y"
     assert "Ola" in inv.git("log", "-1", "--format=%an")[1]
     assert inv.sync("Ola")["ok"] and inv.get("1")["storage_exact_location"] == "there"
+
+
+def test_a_notes_status_follows_what_each_side_saw_not_the_clocks():
+    from modules.inventory.service import _merged_note_status
+
+    q = {"id": "q1", "from": "agent", "at": 5.0, "text": "Which bottle?", "ask": {"kind": "yes_no"}}
+    reply = {"id": "r1", "from": "person", "at": 7.0, "text": "the new one"}
+    # the agent closed it later by its clock, but never saw the reply made here meanwhile: open again
+    here = {"status": "new", "thread": [reply]}
+    agent = {"status": "done", "done_at": 99.0, "thread": []}
+    assert _merged_note_status(here, agent) == "new"
+    # the same for an answer to its question
+    here = {"status": "new", "thread": [{**q, "answer": {"value": "yes", "at": 6.0}}]}
+    assert _merged_note_status(here, {"status": "done", "done_at": 99.0, "thread": [q]}) == "new"
+    # a person who replied and then closed it here: closed
+    assert _merged_note_status({"status": "done", "done_at": 8.0, "thread": [reply]}, {"status": "new", "thread": []}) == "done"
+    # closed here while the agent asked something there: the question stands
+    assert _merged_note_status({"status": "done", "done_at": 8.0, "thread": []}, {"status": "question", "thread": [q]}) == "question"
+    # the agent closed it having seen everything: closed
+    assert _merged_note_status({"status": "new", "thread": [reply]}, {"status": "done", "done_at": 1.0, "thread": [reply]}) == "done"
+
+
+def test_a_force_push_on_github_is_followed_not_undone(both):
+    """GitHub's history rewritten (a commit taken out with a force-push): the server takes it, makes its own unsent
+    change again on top, and never pushes the old history back; the old history is kept under a ref."""
+    from mister_plis.i18n import tr_text
+
+    inv, other = both
+    _git(other, "pull", "-q")
+    (other / "leaked.txt").write_text("secret\n", encoding="utf-8")
+    _git(other, "add", "-A")
+    _git(other, "commit", "-qm", "oops")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+    assert inv.sync("Ola")["ok"] and (inv.repo / "leaked.txt").exists()
+    _git(other, "reset", "-q", "--hard", "HEAD~1")  # taken out again
+    _git(other, "push", "-q", "-f", "origin", "HEAD:main")
+    inv.save({"storage_exact_location": "szafa D"}, "Ola", "2")  # made here meanwhile, not sent yet
+    r = inv.sync("Ola")
+    assert r["ok"], r
+    step = next(s for s in r["steps"] if s["name"] == "follow the folder's rewritten history")
+    assert "refs/mister-plis/rewritten/" in step["output"] and "Dawna historia" in tr_text(step["output"], "pl")
+    assert not (inv.repo / "leaked.txt").exists() and inv.get("2")["storage_exact_location"] == "szafa D"
+    _git(other, "pull", "-q")
+    assert not (other / "leaked.txt").exists() and _cell(other, 2, "storage_exact_location") == "szafa D"
+    assert "oops" not in _git(other, "log", "--format=%s")

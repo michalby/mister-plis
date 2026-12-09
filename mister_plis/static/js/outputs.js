@@ -67,7 +67,7 @@
       o.help ? el("div", { class: "metric-help" }, o.help) : null);
     m.addEventListener("click", async () => {
       await MP.copy(String(MP.num(o.raw)));
-      const c = el("span", { class: "copied" }, MP.t("copied"));
+      const c = el("span", { class: "copied" }, MP.t("Copied"));
       m.append(c); setTimeout(() => c.remove(), 1200);
     });
     return m;

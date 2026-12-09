@@ -265,7 +265,6 @@ UI: dict[str, str] = {
     "A file of this job is no longer on this computer, so it can't be sent.": "Pliku tego zadania nie ma już na tym komputerze, więc nie można go wysłać.",
     "Find a tool": "Wyszukaj narzędzie",
     "All tools": "Wszystkie narzędzia",
-    "Tools": "Narzędzia",
     "Jobs & results": "Zadania i wyniki",
     "Add a tool": "Dodawanie narzędzi",
     "Settings": "Ustawienia",
@@ -381,7 +380,6 @@ UI: dict[str, str] = {
     "first {first} · last {last}": "pierwszy raz {first} · ostatnio {last}",
     "last {when}": "ostatnio {when}",
     "{n} kept in Time Machine|{n} kept in Time Machine": "zachowane w Time Machine: {n}|zachowane w Time Machine: {n}|zachowane w Time Machine: {n}",
-    "Merge into…": "Połącz z…",
     "Merge": "Połącz",
     "This is the same person as someone else in the list": "To ta sama osoba co ktoś inny z listy",
     "Merge “{name}” into…": "Połącz „{name}” z…",
@@ -411,7 +409,6 @@ UI: dict[str, str] = {
         "Wszyscy członkowie laboratorium mają wgląd we wszystkie wyniki i mogą je pobierać.",
     "whole lab": "całe laboratorium",
     ", but only once they are backed up": ", ale dopiero po wykonaniu kopii zapasowej",
-    "Backup folder": "Folder kopii zapasowych",
     "Save": "Zapisz",
     "Back up after": "Kopia zapasowa po",
     "How long after a job finishes its files are copied. A short delay leaves time to re-run a job with corrected inputs.":
@@ -563,7 +560,6 @@ UI: dict[str, str] = {
     "Labels": "Etykiety",
     "Person": "Osoba",
     "Date": "Data",
-    "Logo on the labels": "Logo na etykietach",
     "Logo": "Logo",
     "Checking…": "Sprawdzanie…",
     "This tool has no labels": "To narzędzie nie obsługuje etykiet",
@@ -573,7 +569,6 @@ UI: dict[str, str] = {
     "Copied": "Skopiowano",
     "Copy": "Kopiuj",
     "Click to copy": "Kliknij, aby skopiować",
-    "copied": "skopiowano",
     "{n} row|{n} rows": "{n} wiersz|{n} wiersze|{n} wierszy",
     "{n} column|{n} columns": "{n} kolumna|{n} kolumny|{n} kolumn",
     "Table": "Tabela",
@@ -915,7 +910,6 @@ UI: dict[str, str] = {
     "Use another folder": "Użyj innego folderu",
     "The jobs and the tools' saved data are copied there and checked file by file, then the server restarts with the new folder. The old folders are kept, renamed. Not while jobs are running.":
         "Zadania i dane zapisane przez narzędzia są tam kopiowane i sprawdzane plik po pliku, a potem serwer uruchamia się ponownie z nowym folderem. Stare foldery zostają, pod zmienioną nazwą. Nie w trakcie działania zadań.",
-    "Storage folder": "Folder na dane",
     "Move the jobs there": "Przenieś tam zadania",
     "Folder": "Folder",
     "Jobs": "Zadania",
@@ -993,7 +987,6 @@ UI: dict[str, str] = {
     'Tools not updated: {problems}': 'Narzędzia bez aktualizacji: {problems}',
     'Files were changed on this machine — not updated. Undo or commit them first.': 'Na tym komputerze zmieniono pliki — bez aktualizacji. Najpierw cofnij je lub zatwierdź.',
     # --- Tool sources (mister_plis/toolsources.py, P7) ---
-    'Add a tool source': 'Dodaj źródło narzędzi',
     'Added {name}: switched off and pinned. Read what it contains, then switch it on.': 'Dodano {name}: wyłączone i przypięte. Przejrzyj, co zawiera, a potem je włącz.',
     "token — only for a private repository": "token — tylko dla repozytorium prywatnego",
     "A private repository needs a token that can read it (on GitHub: a fine-grained token with read access to its contents). It is kept on this server for that one repository only, listed on Settings → Server & updates → GitHub access.": "Repozytorium prywatne wymaga tokenu, który może je odczytać (w GitHubie: token fine-grained z dostępem do odczytu zawartości). Jest przechowywany na tym serwerze tylko dla tego jednego repozytorium i widoczny w Ustawieniach → Serwer i aktualizacje → Dostęp do GitHuba.",
@@ -1072,7 +1065,6 @@ UI: dict[str, str] = {
     'Job history': 'Historia zadań',
     "The lab's name, the version this server runs and how it updates. Pull the newest version from GitHub: the server restarts itself and everyone gets the update on their next refresh.": 'Nazwa laboratorium, wersja działająca na tym serwerze i sposób jej aktualizacji. Pobierz najnowszą wersję z GitHuba: serwer uruchomi się ponownie, a wszyscy otrzymają aktualizację po odświeżeniu strony.',
     'The lab': 'Laboratorium',
-    "The lab's name": 'Nazwa laboratorium',
     'Shown under “MISTER PLIS” at the top of the sidebar, and printed on PDF reports and in the backups. Leave empty for “lab toolbox”.': 'Wyświetlana pod napisem „MISTER PLIS” u góry paska bocznego, drukowana w raportach PDF i zapisywana w kopiach zapasowych. Pozostaw puste, aby wyświetlać „narzędzia laboratoryjne”.',
     "The lab's name can be 60 characters at most.": 'Nazwa laboratorium może mieć najwyżej 60 znaków.',
     'page::Feedback': 'Zgłoszenia',
@@ -1111,7 +1103,6 @@ UI: dict[str, str] = {
         'Źródła narzędzi: repozytoria git z narzędziami. Własne źródło laboratorium (zaufane) dostaje token GitHuba serwera; niezaufane jest pobierane bez niego, przypięte i wyłączone, dopóki ktoś go nie przejrzy w Ustawienia → Narzędzia. Źródła nie usuwa się tutaj — to jest w Ustawienia → Narzędzia.',
     'Add a tool source': 'Dodaj źródło narzędzi',
     'No tool source yet: MISTER PLIS runs without tools until one is added.': 'Nie ma jeszcze źródła narzędzi: MISTER PLIS działa bez narzędzi, dopóki jakieś nie zostanie dodane.',
-    'Name': 'Nazwa',
     'trusted': 'zaufane',
     'on this server': 'na tym serwerze',
     'Leave out': 'Pomiń',
@@ -1213,7 +1204,6 @@ UI: dict[str, str] = {
     'Choose a language from the list.': 'Wybierz język z listy.',
     # the setup page: a module's questions
     '{id} — not loaded yet': '{id} — jeszcze niewczytane',
-    'none': 'brak',
     # Settings → Jobs & backup: the two folders
     "The lab's results live in two folders: the storage folder, where the server works on them, and the backup folder, where it copies them for safe keeping. These apply to the whole lab.":
         'Wyniki laboratorium są w dwóch folderach: w folderze przechowywania, gdzie serwer na nich pracuje, i w folderze kopii zapasowych, do którego kopiuje je na wszelki wypadek. Dotyczy to całego laboratorium.',

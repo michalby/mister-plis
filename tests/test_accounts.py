@@ -294,8 +294,11 @@ def test_a_lab_server_does_nothing_before_its_first_account(client, no_accounts_
 def test_the_command_line_resets_a_forgotten_password(accounts_on, capsys):
     from mister_plis.__main__ import account_command
 
-    assert account_command(["reset", "Ada Admin"]) == 0
+    before = accounts_on("Ada Admin")
+    assert before.get("/api/jobs").status_code == 200
+    assert account_command(["reset", "Ada Admin"]) == 0  # a store of its own, as in another process
     temp = re.search(r"[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}", capsys.readouterr().out).group(0)
+    assert before.get("/api/jobs").status_code == 401  # the running server ends the session at once
     accounts_on("Ada Admin", temp)  # signs in with it (and must choose a new one)
 
 

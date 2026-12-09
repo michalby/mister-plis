@@ -4,6 +4,18 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.45.3 — 2026-12-09
+
+- **A reply the inventory agent never saw opens the note again,** even when the agent closed the note later by its
+  own clock: a note's status after a sync follows what each side had seen, no longer whose clock said later. A note
+  closed here while the agent asked something keeps the question.
+- **A force-push on the inventory's GitHub repository is followed, not undone:** the server takes GitHub's history,
+  makes its own unsent changes again on top, and keeps the old history under `refs/mister-plis/rewritten/…`. It used
+  to merge the old history back and push it again (bringing back, say, a file taken out on purpose).
+- **`account reset` on the command line signs the person out of the running server at once** and removes their paired
+  computers, as a reset on the Settings page does. Before, the server kept their sessions until it restarted.
+- Polish: "Merge into…", "Storage folder" and the "copied" badge each have one translation (some were given twice).
+
 ## 0.45.2 — 2026-12-09
 
 - **The update channel stays as the lab chose it:** saving the nightly update's settings (and every nightly run) no
