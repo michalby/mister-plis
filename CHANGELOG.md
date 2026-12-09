@@ -4,6 +4,22 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.45.2 — 2026-12-09
+
+- **The update channel stays as the lab chose it:** saving the nightly update's settings (and every nightly run) no
+  longer erased the stable/beta channel and the release feed.
+- **Sync with git refuses to run over files changed on this machine,** as going back and switching branch already did:
+  a failed update would have undone them.
+- **Computers get the basic tools again when their version moves** without a new version of MISTER PLIS (they compare
+  the commit the tools were fetched at, no longer the app's version).
+- **A git that was stopped half-way no longer blocks the reagents and the notebook:** a lock file it left more than 15
+  minutes ago is removed. While another git holds the lock, saving a reagent says it couldn't be saved (it used to
+  pass as "nothing changed"), and a sync that can't start its merge says so (it used to record a merge that didn't
+  bring GitHub's changes).
+- **A computer's sync goes on past one problem:** a job whose files arrive damaged is fetched again at the next sync
+  while the others still come, and a tool source whose packages can't be installed is tried again after 6 hours, not
+  at every sync — the notebook and the inventory still sync meanwhile. The problem is shown as the sync's error.
+
 ## 0.45.1 — 2026-12-05
 
 - MISTER PLIS on its own: a reagent's page has **Make a solution** again; it opens Solution & dilution (there is no

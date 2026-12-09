@@ -48,6 +48,7 @@ def run(*args: str, cwd: Path | str, timeout: float = 120, credentials: bool = F
     git asks the person to install them."""
     if _NO_GIT:
         return 127, b"" if binary else "git isn't used on this computer"
+    clear_stale_locks(cwd)
     cmd = ["git", *options, *_safe(cwd), *(credential_args() if credentials else []), *args]
     try:
         r = subprocess.run(cmd, cwd=cwd, env=ENV, capture_output=True, timeout=timeout)
@@ -58,6 +59,35 @@ def run(*args: str, cwd: Path | str, timeout: float = 120, credentials: bool = F
     if binary:
         return r.returncode, r.stdout
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").rstrip("\n")
+
+
+STALE_LOCK_SECONDS = 15 * 60  # longer than any git call here may take (each has a timeout of a few minutes)
+_LOCKS = ("index.lock", "HEAD.lock", "config.lock")
+
+
+def clear_stale_locks(cwd: Path | str) -> list[str]:
+    """Remove the lock files a git that was killed (a timeout, a crash, a power cut) left in ``cwd``'s repository.
+    Left there, they make every later git call in it fail ("Unable to create index.lock: File exists") until someone
+    deletes them by hand. Only locks older than ``STALE_LOCK_SECONDS``: a younger one may belong to a git still running.
+    Returns the names removed."""
+    import time
+
+    removed = []
+    try:
+        git_dir = Path(cwd) / ".git"
+        if not git_dir.is_dir():
+            return removed
+        for name in _LOCKS:
+            lock = git_dir / name
+            try:
+                if time.time() - lock.stat().st_mtime > STALE_LOCK_SECONDS:
+                    lock.unlink()
+                    removed.append(name)
+            except FileNotFoundError:
+                continue
+    except (OSError, TypeError):
+        pass
+    return removed
 
 
 def _safe(cwd) -> list[str]:

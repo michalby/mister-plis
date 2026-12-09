@@ -711,3 +711,55 @@ def test_a_new_password_ends_the_accounts_computers(computer, server, accounts_o
             d["added"] = d["last_seen"] = time.time() - (devices_mod.UNUSED_DAYS + 1) * 86400
     server.sync_svc.devices._save(items)
     assert server.sync_svc.devices.lookup(token) is None and dev["id"] not in {d["id"] for d in server.sync_svc.devices.list()}
+
+
+def test_a_damaged_job_or_a_tools_packages_dont_stop_the_sync(computer, server, client, monkeypatch):
+    """A job whose files arrive damaged is fetched again at the next sync while the jobs after it still come; a tool
+    source whose packages can't be installed is noted and tried again later, not at every sync — the sync goes on."""
+    from test_backup import _run
+
+    from mister_plis.sync import client as sync_client
+
+    computer.pair("http://testserver", "Zofia Synch", "", "Zofia's PC")
+    computer.sync_once()
+    first = _run(client, computer.dir.parent, keyword="first", name="Zofia Synch")
+    second = _run(client, computer.dir.parent, keyword="second", name="Zofia Synch")
+    check = sync_client.manifest.check
+    monkeypatch.setattr(sync_client.manifest, "check",
+                        lambda part, files: "bad" if part.name == f".{first['id']}.sync-partial" else check(part, files))
+    r = computer.sync_once()
+    assert r["ok"] and r["problems"] and computer.state()["last_error"], r
+    assert computer.jobs.get(first["id"]) is None and computer.jobs.get(second["id"]) is not None
+    assert computer.state()["retry_jobs"] == [first["id"]]
+    monkeypatch.setattr(sync_client.manifest, "check", check)
+    r = computer.sync_once()
+    assert r["ok"] and not r["problems"] and computer.jobs.get(first["id"]) is not None
+    assert computer.state()["retry_jobs"] == [] and computer.state()["last_error"] == ""
+
+    call = computer._call
+
+    def with_requirements(c, method, path, **kw):
+        d = call(c, method, path, **kw)
+        if path == "/tools":
+            d["sources"][0]["requirements"] = "needs-a-package"
+        return d
+
+    tries = []
+
+    def fails(name):
+        tries.append(name)
+        raise sync_client.ToolError(f"The packages of the tool source {name} couldn't be installed: no")
+
+    monkeypatch.setattr(computer, "_call", with_requirements)
+    monkeypatch.setattr(computer, "install_packages", fails)
+    for _ in range(2):
+        r = computer.sync_once()
+        assert r["ok"] and "couldn't be installed" in computer.state()["last_error"], r
+    assert len(tries) == 1  # not again at the next sync
+    st = computer.state()
+    name = next(iter(st["tool_pip_failed"]))
+    st["tool_pip_failed"][name]["at"] = 0
+    computer.save(st)
+    monkeypatch.setattr(computer, "install_packages", lambda name: tries.append(name))
+    r = computer.sync_once()
+    assert r["ok"] and len(tries) == 2 and computer.state()["last_error"] == "" and not computer.state()["tool_pip_failed"]

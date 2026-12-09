@@ -191,6 +191,9 @@ def test_a_checkout_fetches_the_bundled_sources_at_their_tag(tmp_path):
     assert ts.ensure_bundled(listed) == ["basic"]
     reg.load(ts.folders())
     assert set(reg.tools) == {"basic-one", "basic-two"} and (root / "basic.previous").is_dir()
+    # clients re-download a source when its version changes: a bundled one's is the commit it was fetched at, so a pin
+    # moved without a new version of MISTER PLIS still reaches them
+    assert next(f for f in ts.folders() if f.get("bundled"))["commit"] == head
     assert [b["name"] for b in ts.bundled()] == ["basic"]  # the previous copy and a part folder are never loaded
 
     # listed by its commit: that commit is fetched, whatever the tag points at now (a tag can be moved)

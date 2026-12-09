@@ -463,7 +463,9 @@ class Inventory:
             return None
         self.ensure()
         self._no_merge()
-        self.git("add", "-A")
+        code, out = self.git("add", "-A")
+        if code != 0:  # e.g. another git's lock: "nothing changed" would lose the change from the history
+            raise ToolError("Couldn't save the change in the reagents' history:\n" + out)
         if self.git("diff", "--cached", "--quiet")[0] == 0 and self.has_commits():
             return None
         msg = subject + ("\n\n" + "\n".join(trailers) if trailers else "")
@@ -1326,6 +1328,10 @@ class Inventory:
                     if self.git("merge-base", "HEAD", self.remote_ref)[0] != 0:
                         args.append("--allow-unrelated-histories")
                     code, out = self.git(*args, self.remote_ref)
+                    if code != 0 and not self._merging():  # no merge was started (a lock, files in the way): nothing to resolve
+                        step(self._where("merge GitHub's changes", "merge the folder's changes"), code, out)
+                        self.last_error = steps[-1]["output"]
+                        return {"ok": False, "steps": steps}
                     if code != 0:
                         try:
                             ok, msg = self._resolve(who)
@@ -1471,7 +1477,9 @@ class Inventory:
                 wb, ws, header = c._open()
                 c._write_csv(ws, header, c._last_row(ws, header))
         trailers = self._renumber_notes(renumbered)
-        self.git("add", "-A")
+        code, out = self.git("add", "-A")
+        if code != 0:
+            return False, out
         msg = self._where("Merge changes from GitHub", "Merge changes from the folder")
         if renumbered:
             msg += "\n\n" + "\n".join(c.RENUMBERED.format(key=c.config()["key"], old=o, new=n, name=name,

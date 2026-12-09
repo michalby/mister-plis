@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import secrets
 import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -35,6 +36,7 @@ WATCHING = 15  # …while a job of this client is out on the server: its results
 LABEL_STALE = 12 * 3600  # labels kept longer than this wait for the person ("print anyway?"): a late print surprises
 LABELS_MAX = 200  # labels prints kept at most
 FEEDBACK_MAX = 200  # feedback items waiting for the server, at most
+PIP_RETRY_SECONDS = 6 * 3600  # a tool source's packages that couldn't be installed: tried again after this
 
 
 class Offline(Exception):
@@ -124,6 +126,7 @@ class SyncClient:
         self.changed: set[str] = set()  # kinds of change the last pull saw besides jobs ("tools", "module:<id>"…)
         self.busy = False
         self.moved: dict = {"sent": [], "got": []}  # this sync's jobs, for its notification
+        self.problems: list[str] = []
         self.notifications = None  # what happened, for the person (mister_plis/notify.py; set by the app)
         self._apply_device()
 
@@ -142,7 +145,7 @@ class SyncClient:
                          ("last_ok", None), ("last_error", ""), ("offline_why", ""), ("tool_where", {}), ("tool_server_ok", {}),
                          ("tool_versions", {}), ("tool_requirements", {}), ("tool_order", []), ("tool_bundled", []),
                          ("remote", {}), ("modules", {}), ("labels", []), ("feedback", []), ("lab", {}), ("held", {}), ("update_needed", ""),
-                         ("titles", {})):
+                         ("titles", {}), ("retry_jobs", []), ("tool_pip_failed", {})):
                 d.setdefault(k, v)
             return d
 
@@ -414,6 +417,7 @@ class SyncClient:
         before = self.state()
         conflicts = len(self.conflicts())
         self.moved = {"sent": [], "got": []}
+        self.problems = []  # what this sync left for the next one (a tool's packages, a job's damaged files); it goes on
         try:
             c, hello = self._open()  # notes what the server runs, at once: the app follows it even when a later step fails
             try:
@@ -426,9 +430,10 @@ class SyncClient:
             finally:
                 _close(c)
             removed = self.retention()
-            self.update(last_sync=now, last_ok=now, last_error="", offline_why="")
+            problems = "\n".join(dict.fromkeys(self.problems))
+            self.update(last_sync=now, last_ok=now, last_error=problems, offline_why="")
             self._notify_sync(before, True, "", self.moved["sent"], self.moved["got"], conflicts)
-            return {"ok": True, "sent": sent, "received": got, "removed": removed}
+            return {"ok": True, "sent": sent, "received": got, "removed": removed, "problems": self.problems}
         except Offline as e:
             # not an error: away from the lab's network the work stays here and goes at the next sync. last_error
             # still says it (the app's tray reads it, SHELL_API); offline_why lets the page say it calmly
@@ -544,14 +549,38 @@ class SyncClient:
         return n
 
     # ---- taking in the person's jobs from the server ----
+    def _fetch_or_retry(self, c, job_id: str, force: bool = False) -> int:
+        """fetch_job, but a job whose files can't be taken in now (damaged on the way) doesn't stop the sync: it is
+        noted, fetched again at the next sync, and the jobs after it still come."""
+        try:
+            got = self.fetch_job(c, job_id, force)
+        except Refused:
+            raise
+        except ToolError as e:
+            self.problems.append(str(e))
+            with self.state_lock:
+                st = self.state()
+                if job_id not in st["retry_jobs"]:
+                    st["retry_jobs"].append(job_id)
+                    self.save(st)
+            return 0
+        with self.state_lock:
+            st = self.state()
+            if job_id in st["retry_jobs"]:
+                st["retry_jobs"].remove(job_id)
+                self.save(st)
+        return got
+
     def _pull(self, c) -> int:
         got = 0
         st = self.state()
         self.changed = set()
+        for job_id in list(st["retry_jobs"]):  # left by an earlier sync
+            got += self._fetch_or_retry(c, job_id, force=True)
         if st["cursor"] is None:  # the first sync (or the server's journal was cut): the newest jobs, then from now
             listing = self._call(c, "GET", "/jobs", params={"scope": "mine", "limit": st["keep_jobs"]})
             for row in listing.get("jobs", []):
-                got += self.fetch_job(c, row["id"])
+                got += self._fetch_or_retry(c, row["id"])
             self.update(cursor=listing.get("seq", 0))
             self.changed = {"tools", "lab", "*"}
             return got
@@ -563,7 +592,7 @@ class SyncClient:
                 return got + self._pull(c)
             for e in ch.get("entries", []):
                 if e.get("kind") == "job":
-                    got += self.fetch_job(c, str(e.get("id") or ""))
+                    got += self._fetch_or_retry(c, str(e.get("id") or ""))
                 else:
                     self.changed.add(str(e.get("kind") or ""))
             cursor = ch.get("seq", cursor)
@@ -744,6 +773,7 @@ class SyncClient:
         d = self._call(c, "GET", "/tools")
         st = self.state()
         versions, reqs = dict(st["tool_versions"]), dict(st["tool_requirements"])
+        failed = dict(st["tool_pip_failed"])
         changed = False
         names = set()
         for s in d.get("sources", []):
@@ -751,20 +781,34 @@ class SyncClient:
             if not name or "/" in name or "\\" in name or name.startswith("."):
                 continue
             names.add(name)
-            if versions.get(name) == s.get("version") and (self.tools_dir / name).is_dir():
+            if versions.get(name) != s.get("version") or not (self.tools_dir / name).is_dir():
+                try:
+                    r = c.request("GET", f"{PREFIX}/tools/{name}.tar.gz")
+                except Exception as e:
+                    raise Offline(str(e)) from e
+                if r.status_code >= 400:
+                    self._answer(r)
+                self.tools_dir.mkdir(parents=True, exist_ok=True)
+                untar_into(r.content, self.tools_dir / name)
+                versions[name] = s.get("version")
+                changed = True
+            if not s.get("requirements") or s["requirements"] == reqs.get(name):
+                failed.pop(name, None)
+                continue
+            # its packages: a failure is noted and tried again after a while (not at every sync: pip may take long),
+            # and the other sources and the modules' data still come
+            f = failed.get(name) or {}
+            if f.get("requirements") == s["requirements"] and time.time() - float(f.get("at") or 0) < PIP_RETRY_SECONDS:
+                self.problems.append(str(f.get("error") or ""))
                 continue
             try:
-                r = c.request("GET", f"{PREFIX}/tools/{name}.tar.gz")
-            except Exception as e:
-                raise Offline(str(e)) from e
-            if r.status_code >= 400:
-                self._answer(r)
-            self.tools_dir.mkdir(parents=True, exist_ok=True)
-            untar_into(r.content, self.tools_dir / name)
-            if s.get("requirements") and s["requirements"] != reqs.get(name):
                 self.install_packages(name)
-                reqs[name] = s["requirements"]
-            versions[name] = s.get("version")
+            except (ToolError, OSError, subprocess.SubprocessError) as e:
+                failed[name] = {"requirements": s["requirements"], "at": time.time(), "error": str(e)}
+                self.problems.append(str(e))
+                continue
+            reqs[name] = s["requirements"]
+            failed.pop(name, None)
             changed = True
         for gone in [p for p in self.tool_folders() if p.name not in names]:  # a source the lab removed
             shutil.rmtree(gone, ignore_errors=True)
@@ -776,6 +820,7 @@ class SyncClient:
         if order != st["tool_order"] or bundled != st["tool_bundled"]:
             changed = True
         self.update(tool_versions=versions, tool_requirements=reqs, tool_order=order, tool_bundled=bundled,
+                    tool_pip_failed={k: v for k, v in failed.items() if k in names},
                     tool_where={t["id"]: t.get("where", "here") for t in d.get("tools", [])},
                     tool_server_ok={t["id"]: bool(t.get("available")) for t in d.get("tools", [])})
         if changed and self.on_tools is not None:
@@ -785,7 +830,6 @@ class SyncClient:
         """A tool source's own packages, as on the server (mister_plis/toolsources.py): only ready-made ones, and only
         those that change none of MISTER PLIS's own."""
         import os
-        import subprocess
         import sys
 
         from ..pins import write_constraints

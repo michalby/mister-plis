@@ -96,6 +96,12 @@ def test_a_failed_install_or_new_code_that_doesnt_start_is_undone(tmp_path, monk
     assert r["ok"] is False and updater.head_info()["commit"] == old
     assert any(s["name"] == "the new code starts" and not s["ok"] for s in r["steps"])
 
+    (code / "app.py").write_text("edited here\n")  # a manual sync never runs over local edits (an undo would lose them)
+    r = updater.sync()
+    assert r["ok"] is False and "changed on this machine" in r["steps"][0]["name"]
+    assert (code / "app.py").read_text() == "edited here\n" and updater.head_info()["commit"] == old
+    (code / "app.py").write_text("v1\n")
+
     monkeypatch.setattr(updater, "_imports_ok", lambda: (True, ""))
     r = updater.sync()
     assert r["ok"] and r["restart"] and updater.head_info()["commit"] == new
@@ -194,3 +200,16 @@ def test_no_going_back_to_code_that_cant_read_the_data(monkeypatch):
     assert updater.cant_read("abcdef1") == ["job"]
     monkeypatch.setattr(updater, "git", lambda *a, timeout=60: (128, "") if a[0] == "show" else (0, ""))
     assert updater.cant_read("abcdef1") == []
+
+
+def test_the_nightly_settings_keep_the_labs_channel_and_feed(tmp_path, monkeypatch):
+    """auto_update.json holds the nightly update's keys and the lab's [updates] channel and feed (updates.py): saving
+    one never erases the other."""
+    from mister_plis import updates
+
+    monkeypatch.setattr(updater.settings, "data_dir", str(tmp_path))
+    updates.set_update_settings(channel="stable", feed="https://example.com/feed.json")
+    updater.set_auto("night")
+    updater._save_auto(last_day="2026-12-09")
+    assert updates.update_settings() == {"channel": "stable", "feed": "https://example.com/feed.json"}
+    assert updater.auto_settings()["mode"] == "night"

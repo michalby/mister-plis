@@ -168,6 +168,11 @@ def sync() -> dict:
     _, current = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch and branch != current and branch == channel_branch():  # the lab moved to the other channel
         return switch(branch, remember=False)
+    _, porcelain = git("status", "--porcelain", "--untracked-files=no")
+    if porcelain.strip():  # a failed update goes back with git reset --hard, which would lose them
+        return {"ok": False, "changed": False, "steps": [
+            {"name": "Files were changed on this machine — not updated. Undo or commit them first.", "ok": False,
+             "output": porcelain}]}
     pull_args = ["pull", "--ff-only", "origin", branch] if branch else ["pull", "--ff-only"]
     if not step("git pull", *git(*pull_args, timeout=120)):
         return {"ok": False, "steps": steps, "changed": False}
@@ -457,10 +462,13 @@ def auto_settings() -> dict:
 
 
 def _save_auto(**changes) -> dict:
-    d = {**auto_settings(), **changes}
-    f = _auto_file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d), encoding="utf-8")
+    """Changes the nightly update's keys only: the file also keeps the lab's channel and feed (updates.py)."""
+    try:
+        d = json.loads(_auto_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    _write(_auto_file(), {**d, **changes})
     return auto_settings()
 
 

@@ -221,12 +221,23 @@ class ToolSources:
                 self.errors[s["name"]] = str(e)
         return fetched
 
+    def _bundled_mark(self, name: str) -> dict:
+        """The mark of a fetched bundled source ({} for one a release brought)."""
+        try:
+            d = json.loads((self.bundled_root / name / BUNDLED_MARK).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return d if isinstance(d, dict) else {}
+
     def bundled_tag(self, name: str) -> str:
         """The tag a fetched bundled source is at ("" for one a release brought)."""
-        try:
-            return str(json.loads((self.bundled_root / name / BUNDLED_MARK).read_text(encoding="utf-8")).get("tag") or "")
-        except (OSError, ValueError):
-            return ""
+        return str(self._bundled_mark(name).get("tag") or "")
+
+    def bundled_version(self, name: str) -> str:
+        """What identifies a bundled source's contents for clients: the commit it was fetched at, else (one a release
+        brought) the app's version. Never the app's version alone for a fetched one: its pin can move without a new
+        version of the app."""
+        return str(self._bundled_mark(name).get("commit") or "") or _app_version()
 
     def bundled_off(self) -> list[str]:
         off = self._stored().get("bundled_off")
@@ -344,7 +355,8 @@ class ToolSources:
         off = set(self.bundled_off())
         for b in self.bundled():
             if b["name"] not in taken and b["name"] not in off:
-                out.append({**entry(b["name"], b["path"], str(b["path"]), _app_version(), b["manifest"]), "bundled": True})
+                out.append({**entry(b["name"], b["path"], str(b["path"]), self.bundled_version(b["path"].name), b["manifest"]),
+                            "bundled": True})
         return out
 
     # ---- status ----

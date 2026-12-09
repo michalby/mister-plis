@@ -219,3 +219,29 @@ def inv_here(tmp_path):
     make_workbook(i.repo)
     i.commit("start", "t")
     return i
+
+
+def test_a_git_lock_is_never_taken_for_nothing_changed_and_a_stale_one_is_cleared(both):
+    """Another git's lock: a save says it couldn't save (never "nothing changed"), a sync reports the merge it couldn't
+    start (never a "merge" commit without GitHub's changes); a lock a killed git left long ago is removed."""
+    import os
+    import time
+
+    from mister_plis import gitutil
+
+    inv, other = both
+    _github(other, lambda ws: setattr(ws.cell(row=2, column=_col(ws, "storage_exact_location")), "value", "there"))
+    lock = inv.repo / ".git" / "index.lock"
+    lock.write_text("")
+    head = inv.git("rev-parse", "HEAD")[1]
+    with pytest.raises(ToolError, match="Couldn't save"):
+        inv.save({"cas_no": "x"}, "Ola", "2")
+    r = inv.sync("Ola")
+    assert not r["ok"] and not _merging(inv) and inv.git("rev-parse", "HEAD")[1] == head
+
+    old = time.time() - gitutil.STALE_LOCK_SECONDS - 60
+    os.utime(lock, (old, old))
+    inv.save({"cas_no": "y"}, "Ola", "2")
+    assert not lock.exists() and inv.get("2")["cas_no"] == "y"
+    assert "Ola" in inv.git("log", "-1", "--format=%an")[1]
+    assert inv.sync("Ola")["ok"] and inv.get("1")["storage_exact_location"] == "there"
