@@ -22,12 +22,13 @@ What is known to be unfinished. Add to it when you leave something undone; take 
 ## Other repositories
 
 - **mister-plis-client:** signing the Mac and Windows apps (optional; the Mac app is signed ad hoc).
-- **mister-plis-client 0.8.1 is committed but not released:** the Mac `.dmg` is built (2026-12-09, in
-  `src-tauri/target/universal-apple-darwin/release/bundle/dmg/`); still to do: build the `-setup.exe` on Windows, make
-  the GitHub release (`stable` has 0.8.1 since 2026-12-09), run `scripts/update-feed.sh mac` and `… windows` on the Mac (the
-  maintainer types the key's password). Its Windows-only code passes `cargo clippy --target x86_64-pc-windows-msvc`
-  (checked on the Mac with stand-in C headers) but has never run on Windows: try the PDF buttons there too (new
-  windows go through WebView2's own popup, `NewWindowResponse::Allow`).
+- **mister-plis-client 0.8.1 on Windows:** v0.8.1 is released (2026-12-09) for Macs only: the `.dmg`, the signed
+  `.app.tar.gz` and `latest.json` (darwin only). Still to do: build `MISTER PLIS_0.8.1_x64-setup.exe` on Windows, copy
+  it to `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/` on the Mac, run `scripts/update-feed.sh windows`
+  (the maintainer types the key's password), upload the installer as `MISTER-PLIS_0.8.1_x64-setup.exe` and take the
+  "comes a little later" line out of the release notes. Its Windows-only code passes `cargo clippy --target
+  x86_64-pc-windows-msvc` (checked on the Mac with stand-in C headers) but has never run on Windows: try the PDF
+  buttons there too (new windows go through WebView2's own popup, `NewWindowResponse::Allow`).
 - **mister-plis-client: try the app's self-update with 0.8.1.** 0.8.0 (2026-12-09) is the first signed release
   (`latest.json` for Mac and Windows, checked against the app's key). Computers on 0.7.0 or older install 0.8.0 by
   hand once. Not yet tested: the install step itself (Mac and Windows), with a real 0.8.1 offered to a 0.8.0 app.
