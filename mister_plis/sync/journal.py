@@ -75,7 +75,7 @@ class Journal:
         with self.lock:
             entries = self._load()
             last = entries[-1]["seq"] if entries else self.floor
-            if seq < self.floor:
+            if seq < self.floor or seq > last:  # older than it remembers, or newer (its file went back: a snapshot)
                 return {"reset": True, "seq": last, "entries": []}
             newer = [e for e in entries if e["seq"] > seq]
         page, more = newer[:limit], len(newer) > limit

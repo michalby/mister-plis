@@ -4,6 +4,22 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.46.2 — 2026-12-10
+
+- Inventory: changing an existing reagent or consumable on its edit page works again (every save was refused as
+  "someone changed it"). A row added on the page keeps the Excel table's filter range in step (Excel called the file
+  damaged). A note whose time was written by hand as text no longer stops the inventory's sync.
+- Time Machine: a removed result that had completed a task can be brought back from the history.
+- Clearing the job history deletes only the jobs the dialog showed: one that finished while it was open stays.
+- Downloading the lab file works for a lab whose name has Polish letters; a `file://` tool catalogue or release feed
+  set on Settings no longer stops the setup page and the lab file.
+- Sync: a module's error no longer leaves a computer's sync stuck as "busy" until a restart; a job sent to the server
+  while it restarts or its storage folder moves waits for the next sync instead of failing for good, and the server
+  takes no client jobs while its storage folder is copied (they would have been left behind). A snapshot of the
+  settings leaves out the sync's state (bringing one back made computers miss new jobs). A job file with `#` or `?` in
+  its name comes to the computers. A tool's packages on a Windows computer are no longer half-deleted when updated.
+- The backup folder's index is no longer rewritten at every look when the folder also holds copies of the settings.
+
 ## 0.46.1 — 2026-12-09
 
 - Nothing a lab will notice: the code was tidied (one way to switch a folder into place, what the notebook's and the

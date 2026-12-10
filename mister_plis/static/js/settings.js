@@ -151,7 +151,7 @@
           if (dlg.returnValue !== "ok") return;
           clearBtns.forEach((x) => { x.disabled = true; });
           try {
-            const r = await MP.api("/api/history/clear", { json: { scope, backup: boxes.filter((c) => c.checked).map((c) => c.value) } });
+            const r = await MP.api("/api/history/clear", { json: { scope, before: pre.at, backup: boxes.filter((c) => c.checked).map((c) => c.value) } });
             const msg = MP.tn(r.deleted, "Deleted {n} job", "Deleted {n} jobs") + (r.backed_up ? MP.t(", backed up {n} first", { n: r.backed_up }) : "");
             MP.toast(r.error ? `${msg}. ${r.error} ${MP.tn(r.kept, "{n} job kept.", "{n} jobs kept.")}` : msg, r.error ? 8000 : 3000);
             info = await MP.api("/api/lab");

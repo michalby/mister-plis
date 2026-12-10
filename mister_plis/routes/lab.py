@@ -4,6 +4,7 @@ and clearing the job history (Settings → Jobs & backup). The lab's server's on
 from __future__ import annotations
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -130,7 +131,7 @@ def _history_scope(request: Request, scope: str) -> tuple[list, int]:
 def api_clear_preview(request: Request, scope: str = "mine"):
     """What clearing would delete, and which results aren't backed up yet (to offer copying them first)."""
     doomed, running = _history_scope(request, scope)
-    return {"count": len(doomed), "running": running, "backups_on": bool(svc.backups.settings().backup_dir),
+    return {"at": time.time(), "count": len(doomed), "running": running, "backups_on": bool(svc.backups.settings().backup_dir),
             "unbacked": [{"id": j.id, "tool": svc.tool_name(j), "user": j.user, "keyword": j.keyword, "finished": j.finished or j.created}
                          for j in doomed if svc.backups.pending(j)]}
 
@@ -142,5 +143,11 @@ async def api_clear(request: Request, body: dict = Body(default={})):
     if str(body.get("scope") or "") == "all":
         access.settings_access(request)
     doomed, _ = _history_scope(request, str(body.get("scope") or ""))
+    try:  # only what the person was shown: a job that finished after the preview wasn't offered a copy, so it stays
+        shown_at = float(body.get("before") or 0)
+    except (TypeError, ValueError):
+        shown_at = 0.0
+    if shown_at:
+        doomed = [j for j in doomed if (j.finished or j.created or 0) <= shown_at]
     backup = {str(i) for i in body.get("backup") or []}
     return await asyncio.to_thread(svc.backups.clear, doomed, backup)

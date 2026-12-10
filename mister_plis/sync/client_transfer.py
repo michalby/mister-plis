@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import secrets
 from pathlib import Path
+from urllib.parse import quote
 
 from ..errors import ToolError
 
@@ -75,7 +76,7 @@ class Transfer:
             have = 0
         headers = {"Range": f"bytes={have}-"} if have else {}
         try:
-            with c.stream("GET", f"{PREFIX}/jobs/{job_id}/files/{rel}", headers=headers) as r:
+            with c.stream("GET", f"{PREFIX}/jobs/{job_id}/files/{quote(rel)}", headers=headers) as r:
                 if r.status_code >= 400:
                     r.read()
                     self._answer(r)

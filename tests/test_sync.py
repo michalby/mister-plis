@@ -234,6 +234,7 @@ def test_the_journal_starts_over_when_asked_for_what_it_forgot(tmp_path):
     assert [e["id"] for e in out["entries"]] == ["j1", "j0"] and out["seq"] == 5  # the newest of each, in order
     j.floor = 3
     assert j.since(1)["reset"]
+    assert j.since(9)["reset"]  # a client ahead of it: the journal went back (a snapshot brought back): start over
     again = Journal(tmp_path)
     assert again.seq == 5 and json.loads(again.file.read_text().splitlines()[0])["seq"] == 1
 

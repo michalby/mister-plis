@@ -8,7 +8,7 @@ import time
 
 from ..errors import ToolError
 from . import manifest
-from .client_transfer import Offline, _close
+from .client_transfer import Offline, Refused, _close
 
 LABEL_STALE = 12 * 3600  # labels kept longer than this wait for the person ("print anyway?"): a late print surprises
 LABELS_MAX = 200  # labels prints kept at most
@@ -45,8 +45,13 @@ class Outboxes:
                     r = self._call(c, "POST", "/remote-jobs", json={
                         "id": job.id, "tool_id": job.tool_id, "params": job.params, "files": files, "keyword": job.keyword,
                         "title": job.title, "prefs": {k: v for k, v in (job.prefs or {}).items() if isinstance(v, str)}})
+                except Refused:
+                    raise  # this computer was removed or must sign in again: the sync says so, the job waits
                 except ToolError as e:
-                    self._give_up(job, str(e))
+                    if getattr(e, "status", 0) in (409, 422):  # the server can't run it (no such tool, an id taken…)
+                        self._give_up(job, str(e))
+                    else:  # for now only (a restart, the storage folder moving): sent again at the next sync
+                        self.problems.append(str(e))
                     continue
                 with self.state_lock:
                     st = self.state()

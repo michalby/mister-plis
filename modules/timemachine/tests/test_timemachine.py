@@ -310,6 +310,12 @@ def test_tasks_filled_by_files_or_by_a_job(client, tmp_path):
         assert client.get("/api/tm/history").json()["commits"][0]["subject"].startswith("Task “77K of the PsbA mutant” done")
         client.delete(f"/api/tm/{v2['id']}")
         assert not timemachine.entry(t["id"])["done"]
+        # that removal (it names the task too) can be undone: the version is back and the task done again
+        gone = client.get("/api/tm/history").json()["commits"][0]
+        assert gone["action"] == "remove" and gone["jobs"] == [v2["id"], t["id"]] and gone["restorable"]
+        assert client.post("/api/tm/restore", json={"commit": gone["id"]}).status_code == 200
+        assert timemachine.entry(t["id"])["done_with"] == v2["id"]
+        client.delete(f"/api/tm/{v2['id']}")
 
         # a job run for it, from its result page
         job = _run(client, tmp_path, keyword="77K")["id"]

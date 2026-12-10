@@ -78,6 +78,14 @@ SLOT = re.compile(r"^producer_(\d+)_(\w+)$")
 GHS = re.compile(r"^ghs0\d_")
 
 
+def _when(v) -> float:
+    """A note's time (Unix seconds); one someone wrote by hand as text counts as 0 rather than stopping the sync."""
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _nfc(s) -> str:
     return unicodedata.normalize("NFC", str(s if s is not None else ""))
 
@@ -684,6 +692,8 @@ class Inventory(gitutil.ManagedClone):
             if end:
                 col = re.match(r"[A-Z]+", end).group(0)
                 t.ref = f"{first}:{col}{max(last, 2)}"
+                if t.autoFilter is not None:  # its filter covers the same rows, or Excel calls the file damaged
+                    t.autoFilter.ref = t.ref
         tmp = self.xlsx.with_name("." + self.xlsx.name + ".tmp")
         wb.save(tmp)
         _replace(tmp, self.xlsx)
@@ -1453,7 +1463,7 @@ class Inventory(gitutil.ManagedClone):
                 had = msgs.get(m["id"])
                 msgs[m["id"]] = {**m, **({"answer": had["answer"]} if had and had.get("answer") and not m.get("answer") else {})}
         if msgs:
-            out["thread"] = sorted(msgs.values(), key=lambda m: float(m.get("at") or 0))
+            out["thread"] = sorted(msgs.values(), key=lambda m: _when(m.get("at")))
         files = {f.get("name"): f for side in (ours, theirs) for f in side.get("files") or [] if isinstance(f, dict)}
         if files:
             out["files"] = list(files.values())
@@ -1800,9 +1810,9 @@ def _person_parts(note: dict) -> dict:
         if not isinstance(m, dict) or not m.get("id"):
             continue
         if m.get("from") != "agent":
-            out[("message", m["id"])] = float(m.get("at") or 0)
+            out[("message", m["id"])] = _when(m.get("at"))
         if isinstance(m.get("answer"), dict):
-            out[("answer", m["id"])] = float(m["answer"].get("at") or 0)
+            out[("answer", m["id"])] = _when(m["answer"].get("at"))
     return out
 
 
@@ -1813,7 +1823,7 @@ def _merged_note_status(ours: dict, theirs: dict) -> str:
     seen there, so a "done" or "question" from that side can't stand — unless the side that has it was itself closed
     after it (the same person wrote, then closed)."""
     def closed_after(side: dict, when: float) -> bool:
-        return side.get("status") == "done" and float(side.get("done_at") or 0) >= when
+        return side.get("status") == "done" and _when(side.get("done_at")) >= when
 
     for a, b in ((ours, theirs), (theirs, ours)):
         unseen = {k: t for k, t in _person_parts(a).items() if k not in _person_parts(b)}

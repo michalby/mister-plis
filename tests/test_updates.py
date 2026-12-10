@@ -161,6 +161,8 @@ def _server(root: Path) -> Path:
     (data / "jobs" / "x.txt").write_text("a job's file", encoding="utf-8")
     (data / "modules" / "timemachine").mkdir()
     (data / "modules" / "timemachine" / "projects.json").write_text("{}", encoding="utf-8")  # a module's storage
+    (data / "sync").mkdir()
+    (data / "sync" / "journal.jsonl").write_text('{"seq": 1}\n', encoding="utf-8")  # the sync's state: not a setting
     return data
 
 

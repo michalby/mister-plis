@@ -102,6 +102,8 @@ def _plan(data: Path, storage: Path, module_storage: list[str]) -> list[tuple[st
 
 # The accounts and the activity log aren't settings: going back to a snapshot must never bring back a removed account
 # or an old password, nor rewrite what happened (mister_plis/accounts.py). A whole transfer does carry them.
+# Nor the sync's state (data/sync/: the paired computers, the journal clients follow, half-sent uploads): going back
+# would bring back a removed computer and make the journal's numbers go backwards under the clients.
 NOT_IN_SNAPSHOTS = {"data/accounts.json"}
 
 
@@ -114,7 +116,7 @@ def _settings_plan(data: Path, storage: Path, module_storage: list[str]) -> list
         parts = arc.split("/")
         if parts[0] != "data":
             continue
-        if arc in NOT_IN_SNAPSHOTS or arc.startswith("data/audit.log"):
+        if arc in NOT_IN_SNAPSHOTS or arc.startswith("data/audit.log") or parts[1] == "sync":
             continue
         if parts[1] == "modules" and (len(parts) > 4 or "/".join(parts[1:3]) in module_storage):
             continue

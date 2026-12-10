@@ -260,6 +260,7 @@ class BackupCatalogue:
         self.lock = threading.RLock()
         self._rows: list[dict] | None = None
         self._root = ""
+        self._not_jobs: set[str] = set()  # folders there that aren't a job's backup (settings copies…): read once
 
     def root(self) -> Path | None:
         r = str(self.root_fn() or "")
@@ -337,14 +338,23 @@ class BackupCatalogue:
                 there = self._listing(root)
                 known = {Path(r["folder"]).relative_to(root).as_posix(): r for r in self._rows
                          if Path(r["folder"]).is_relative_to(root)}
-                if set(known) != there:
+                if self._root != str(root):
+                    self._not_jobs = set()
+                new = there - set(known) - self._not_jobs
+                if new or set(known) - there:
                     kept = [r for rel, r in known.items() if rel in there]
-                    for rel in sorted(there - set(known)):
+                    added = False
+                    for rel in sorted(new):
                         row = self.describe(root / rel)
                         if row:
                             kept.append(row)
+                            added = True
+                        else:  # not a backup: not read again at every look (nor the index rewritten for it)
+                            self._not_jobs.add(rel)
+                    changed = added or len(kept) != len(known)
                     self._rows = kept
-                    self._save(root)
+                    if changed:
+                        self._save(root)
                     self._root = str(root)
                     return list(self._rows)
             if rescan:

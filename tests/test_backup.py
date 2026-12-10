@@ -1,5 +1,6 @@
 """Result file names (date, who, keyword) and copying results to the backup folder."""
 
+import os
 import time
 from datetime import date
 from pathlib import Path
@@ -168,6 +169,13 @@ def test_an_empty_folder_where_the_backup_was_is_never_trusted(client, tmp_path,
     (backup_dir / backup.MARKER).unlink()
     backups.catalogue.rows(rescan=True)
     assert backups.folder_problem() == "" and (backup_dir / backup.MARKER).is_file()
+    # a folder there that isn't a job's backup (a copy of the settings) is read once, not at every look
+    (backup_dir / "MISTER PLIS settings" / "2026-12-01 settings").mkdir(parents=True)
+    backups.catalogue.rows()
+    index = backup_dir / backup.CATALOGUE
+    os.utime(index, (1_000_000_000, 1_000_000_000))
+    backups.catalogue.rows()
+    assert index.stat().st_mtime == 1_000_000_000
     # another server's backup folder is refused when it is chosen
     other = tmp_path / "other"
     other.mkdir()
@@ -256,12 +264,16 @@ def test_clear_history_backs_up_the_ticked_ones_first(client, tmp_path, backup_d
         pre = client.get("/api/history/clear?scope=mine").json()
         assert pre["count"] == 3 and pre["backups_on"] and {j["id"] for j in pre["unbacked"]} == {a["id"], b["id"]}
         assert client.get("/api/history/clear?scope=all").json()["count"] >= 4
-        r = client.post("/api/history/clear", json={"scope": "mine", "backup": [a["id"]]}).json()
+        late = _run(client, tmp_path, name="Clear Tester", keyword="late")  # finished while the dialog was open
+        jobs.get(late["id"]).finished = pre["at"] + 1
+        client.cookies.set("name", "Clear Tester")
+        r = client.post("/api/history/clear", json={"scope": "mine", "before": pre["at"], "backup": [a["id"]]}).json()
     finally:
         client.cookies.clear()
         client.cookies.set("lang", "en")
     assert r == {"deleted": 3, "backed_up": 1, "kept": 0, "error": ""}
     assert all(jobs.get(j["id"]) is None for j in (a, b, c)) and jobs.get(other["id"])
+    assert jobs.get(late["id"])  # it wasn't offered a copy, so it isn't deleted
     copied = [d.name for d in (backup_dir / "Clear Tester").iterdir()]
     assert any(a["id"] in n for n in copied) and not any(b["id"] in n for n in copied)
     assert not any(j["id"] == a["id"] for j in client.get("/api/jobs").json()["jobs"])

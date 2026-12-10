@@ -100,6 +100,9 @@ def test_the_lab_file_of_this_server_and_of_the_page(client):
     assert found["lab_file"]["format"] == 1 and "module" in found and labsetup.parse(r.text)[0]
     r = client.post("/api/setup/file", json={"lab": {"lab": {"name": "Smith Lab"}}})
     assert 'filename="smith-lab.toml"' in r.headers["content-disposition"] and tomllib.loads(r.text)["lab"]["name"] == "Smith Lab"
+    r = client.post("/api/setup/file", json={"lab": {"lab": {"name": "Pracownia Łódź"}}})  # a header is Latin-1
+    assert r.status_code == 200 and 'filename="pracownia-lodz.toml"' in r.headers["content-disposition"]
+    assert "filename*=UTF-8''pracownia-%C5%82%C3%B3d%C5%BA.toml" in r.headers["content-disposition"]
 
 
 def test_the_page_in_polish(client):

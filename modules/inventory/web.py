@@ -472,7 +472,8 @@ def _space(app: FastAPI, page: Callable, inv: Inventory, sp: dict, both: bool, t
 
     @app.post(apiu + "/{rid}", dependencies=WORK, name=f"api_{kind}_save")
     def api_save(request: Request, rid: str, body: dict = Body(default={})):
-        return _call(inv.save, dict(body.get("values") or {}), _who(request), rid, str(body.get("base") or ""))
+        base = body.get("base")  # the edit form's: {column: value when it opened}; older pages: the row's version
+        return _call(inv.save, dict(body.get("values") or {}), _who(request), rid, base if isinstance(base, dict) else str(base or ""))
 
     @app.post(apiu + "/{rid}/restock", dependencies=WORK, name=f"api_{kind}_restock")
     def api_restock(request: Request, rid: str, body: dict = Body(default={})):

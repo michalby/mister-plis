@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.filters import AutoFilter
 from openpyxl.worksheet.table import Table
 
 from mister_plis.errors import ToolError
@@ -51,7 +52,8 @@ def make_workbook(path):
     ws.append(_row(label_no=2, name_pl="agar", name_en="agar", storage_category_primary="G", storage_categories="G", producer_1_name="Sigma-Aldrich",
                    producer_1_catalog_no="A 5054", producer_2_name="Duchefa", producer_2_to_order=False, producer_2_ordered=False))
     ws.append(_row(label_no=3, name_pl="fenol", name_en="phenol", storage_category_primary="C", storage_categories="C;G", producer_1_name="POCH (Avantor)"))
-    ws.add_table(Table(displayName="reagents", ref=f"A1:{ws.cell(row=1, column=len(HDR)).column_letter}4"))
+    ref = f"A1:{ws.cell(row=1, column=len(HDR)).column_letter}4"
+    ws.add_table(Table(displayName="reagents", ref=ref, autoFilter=AutoFilter(ref=ref)))
     cs = wb.create_sheet("columns")
     cs.append(["column", "type", "values", "label_pl", "label_en", "group", "description_pl"])
     for c in COLS:
@@ -119,6 +121,7 @@ def test_edit_add_dispose_and_order(inv):
     assert new["id"] == "4" and new["is_disposed"] is False
     wb = load_workbook(inv.repo / XLSX)
     assert wb["reagents"]["A5"].value == 4 and wb["reagents"].tables["reagents"].ref.endswith("5")
+    assert wb["reagents"].tables["reagents"].autoFilter.ref.endswith("5")  # its filter too
     assert [r["label_no"] for r in _csv_rows(inv)] == ["1", "2", "3", "4"]
     # ordering, for one producer: to order → ordered → arrived
     r = inv.set_restock("2", 2, "needed", "Kasia", amount="2 × 500 g")
@@ -296,6 +299,13 @@ def test_api_round_trip(client, app_inv):
         assert ok.status_code == 200 and ok.json()["storage_exact_location"] == "szafa A"
         bad = client.post("/api/reagents/1", json={"values": {"storage_exact_location": "x"}, "base": v})
         assert bad.status_code == 422 and "changed this reagent" in bad.json()["error"]
+        # what the edit form sends: only the changed cells, each with its value when the form opened
+        cell = client.post("/api/reagents/1", json={"values": {"storage_exact_location": "szafa B"},
+                                                    "base": {"storage_exact_location": "szafa A"}})
+        assert cell.status_code == 200 and cell.json()["storage_exact_location"] == "szafa B"
+        stale = client.post("/api/reagents/1", json={"values": {"storage_exact_location": "y"},
+                                                     "base": {"storage_exact_location": "szafa A"}})
+        assert stale.status_code == 422
         assert client.post("/api/reagents", json={"values": {"name_pl": ""}}).status_code == 422
         new = client.post("/api/reagents", json={"values": {"name_pl": "Tris", "producer_1_name": "Roth"}}).json()
         assert int(new["id"]) >= 4

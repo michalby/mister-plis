@@ -220,8 +220,9 @@ class SyncClient(Transfer, JobsSync, ToolsSync, Outboxes):
             raise Refused(body.get("error") or body.get("detail")
                           or "This computer isn't paired with the lab's server (or was removed). Pair it again.")
         if r.status_code >= 400:
-            err = body.get("error") or body.get("detail") or f"HTTP {r.status_code}"
-            raise ToolError(str(err))
+            err = ToolError(str(body.get("error") or body.get("detail") or f"HTTP {r.status_code}"))
+            err.status = r.status_code  # what the server said: a refusal for good (409) or for now
+            raise err
         return body if isinstance(body, dict) else {}
 
     def _call(self, c, method: str, path: str, **kw) -> dict:
@@ -423,7 +424,10 @@ class SyncClient(Transfer, JobsSync, ToolsSync, Outboxes):
         self.busy = True
         now = time.time()
         before = self.state()
-        conflicts = len(self.conflicts())
+        try:
+            conflicts = len(self.conflicts())
+        except Exception:  # noqa: BLE001 - a module's trouble must not leave the lock held (no sync until a restart)
+            conflicts = 0
         self.moved = {"sent": [], "got": []}
         self.problems = []  # what this sync left for the next one (a tool's packages, a job's damaged files); it goes on
         try:

@@ -85,8 +85,8 @@ def _tool_ids(v) -> list[str]:
 
 
 def _feed(v) -> str:
-    if not isinstance(v, str) or (v.strip() and not v.strip().startswith("https://")):
-        raise ValueError("should be an https:// address, or empty")
+    if not isinstance(v, str) or (v.strip() and not v.strip().startswith(("https://", "file://"))):  # as Settings takes
+        raise ValueError("should be an https:// or file:// address, or empty")
     return v.strip()
 
 

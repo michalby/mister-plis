@@ -311,6 +311,12 @@ def register(app, svc: SimpleNamespace) -> None:
             out["manifest"] = manifest.build(job.workdir, job_id)
         return out
 
+    def _not_while_moving() -> None:
+        """While the storage folder is copied, a job written into the old one would be left behind: come back later."""
+        from .. import storage
+        if storage.moving.is_set():
+            raise HTTPException(503, tr("The storage folder is being moved — run it again in a few minutes."))
+
     @app.post(f"{PREFIX}/jobs/{{job_id}}/title", dependencies=SYNC)
     def job_title(request: Request, job_id: str, body: dict = Body(default={})):
         """A job renamed on a client: its person's own (an admin's device: any)."""
@@ -359,6 +365,7 @@ def register(app, svc: SimpleNamespace) -> None:
     @app.post(f"{PREFIX}/jobs/{{job_id}}/commit", dependencies=SYNC)
     def commit(request: Request, job_id: str, body: dict = Body(default={})):
         """A client's finished job: its record and its files (already uploaded). Checked, then put in place whole."""
+        _not_while_moving()
         dev, person = request.scope["mp_device"], person_of(request)
         if not _valid_id(job_id) or job_id.startswith("."):
             raise HTTPException(422, tr("That isn't a job's id."))
@@ -455,6 +462,7 @@ def register(app, svc: SimpleNamespace) -> None:
     # ---- jobs a client sends for the server to run (a Blender render, say: §4.3) ----
     @app.post(f"{PREFIX}/remote-jobs", dependencies=SYNC)
     def remote_job(request: Request, body: dict = Body(default={})):
+        _not_while_moving()
         dev, person = request.scope["mp_device"], person_of(request)
         job_id = str(body.get("id") or "")
         if not _valid_id(job_id) or job_id.startswith("."):

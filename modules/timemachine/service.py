@@ -685,7 +685,7 @@ class TimeMachine:
         """Bring back a result removed in commit ``sha``, as it was just before."""
         with self._lock:
             c = self.history.get(sha)
-            if not c or c["action"] != "remove" or len(c["jobs"]) != 1:
+            if not c or c["action"] != "remove" or not c["jobs"]:  # the removed result first; then a task it reopened
                 raise ToolError("Only a removed result can be brought back from the history.")
             job_id = c["jobs"][0]
             if job_id in self._entries:
@@ -746,7 +746,7 @@ class TimeMachine:
         out = []
         for c in self.history.log(job, project, limit):
             c["project_names"] = [self.project_name(p) for p in c["projects"]]
-            c["restorable"] = c["action"] == "remove" and len(c["jobs"]) == 1 and c["jobs"][0] not in self._entries
+            c["restorable"] = c["action"] == "remove" and bool(c["jobs"]) and c["jobs"][0] not in self._entries
             out.append(c)
         return out
 

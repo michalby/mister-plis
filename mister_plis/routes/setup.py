@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -117,7 +118,15 @@ def _lab_file_response(found: dict, note: str) -> Response:
     name = safe_filename(found.get("lab", {}).get("name") or "lab").lower().replace(" ", "-") or "lab"
     text = labsetup.dumps(found, note)
     return Response(text, media_type="application/toml; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="{name}.toml"'})
+                    headers={"Content-Disposition": f"attachment; filename=\"{_ascii(name)}.toml\"; filename*=UTF-8''{quote(name)}.toml"})
+
+
+def _ascii(name: str) -> str:
+    """A header is Latin-1: "pracownia-łódź" → "pracownia-lodz" (filename* keeps the real name)."""
+    import unicodedata
+
+    plain = unicodedata.normalize("NFKD", name.replace("ł", "l").replace("Ł", "L")).encode("ascii", "ignore").decode()
+    return plain.replace('"', "") or "lab"
 
 
 @router.get("/api/setup/export", dependencies=SETTINGS)

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from ..errors import ToolError
+from ..fileio import swap_folder
 
 PIP_RETRY_SECONDS = 6 * 3600  # a tool source's packages that couldn't be installed: tried again after this
 
@@ -134,8 +135,9 @@ class ToolsSync:
             shutil.rmtree(part, ignore_errors=True)
             raise ToolError(f"The packages of the tool source {name} couldn't be installed: {(r.stdout + r.stderr)[-500:]}")
         part.mkdir(parents=True, exist_ok=True)  # pip makes none when MISTER PLIS already has every package (as on the server)
-        shutil.rmtree(dest, ignore_errors=True)
-        part.rename(dest)
+        # moved aside whole, not deleted under the running app: on Windows a loaded package's files can't be deleted,
+        # and a half-deleted folder would break the tool; if it can't be moved now, the old packages stay as they are
+        swap_folder(part, dest, dest.with_name(dest.name + ".old"))
 
     def runs_on_server(self, tool) -> bool:
         """Whether a job of ``tool`` goes to the server: the lab says so ([tools] on_server), or this client can't run
