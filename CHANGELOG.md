@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.47.1 — 2026-12-10
+
+- The row-of-buttons choice from 0.47.0 is taken out again (a list does the same); the toolkit is 1.4 again. No tool
+  used it.
+
 ## 0.47.0 — 2026-12-10
 
 - A tool can show a choice as a row of buttons, every option in sight, instead of a list (toolkit 1.5:

@@ -61,8 +61,7 @@ TOOLKIT_API = 1
 # and tool_data_json(name) (a lab-saved list, written whole and safely). Also, without a new name: safe_filename
 # normalises (NFC: a decomposed "ę" stays "ę") and caps a name at 150 bytes keeping its extension; zip_files numbers
 # two files of the same name; Number inputs and number columns refuse nan / inf / 1e400.
-# "1.5" adds inputs.Select(radio=True): the options as a row of buttons instead of a list.
-TOOLKIT_VERSION = "1.5"
+TOOLKIT_VERSION = "1.4"
 
 __all__ = [
     "TOOLKIT_API", "TOOLKIT_VERSION",
