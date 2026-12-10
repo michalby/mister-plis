@@ -57,6 +57,17 @@
       return { node: fieldShell(inp, el("div", { class: "control" }, ta)), get: () => ta.value, set: (v) => { ta.value = v ?? ""; } };
     },
     select(inp) {
+      if (inp.radio) {  // a row of buttons: every option in sight
+        let value = inp.default ?? (inp.options[0] || [""])[0];
+        const box = el("div", { class: "seg", role: "radiogroup", id: `f-${inp.name}`, "aria-label": inp.label });
+        const buttons = inp.options.map(([v, l]) => el("button", { type: "button", role: "radio", dataset: { value: String(v) } }, l));
+        const paint = () => buttons.forEach((b) => { const on = b.dataset.value === String(value); b.classList.toggle("active", on); b.setAttribute("aria-checked", on); });
+        buttons.forEach((b) => b.addEventListener("click", () => { value = b.dataset.value; paint(); box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); }));
+        box.append(...buttons);
+        paint();
+        const set = (v) => { if (v !== undefined && buttons.some((b) => b.dataset.value === String(v))) { value = String(v); paint(); } };
+        return { node: fieldShell(inp, el("div", { class: "control" }, box)), get: () => value, set };
+      }
       const sel = el("select", { id: `f-${inp.name}` }, inp.options.map(([v, l]) => el("option", { value: v }, l)));
       sel.value = inp.default ?? "";
       // a remembered value is only restored if it is still one of the options (lists can change)

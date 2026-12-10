@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.47.0 — 2026-12-10
+
+- A tool can show a choice as a row of buttons, every option in sight, instead of a list (toolkit 1.5:
+  `inputs.Select(radio=True)`); the chlorophyll tool's method choice uses it.
+
 ## 0.46.2 — 2026-12-10
 
 - Inventory: changing an existing reagent or consumable on its edit page works again (every save was refused as

@@ -158,6 +158,7 @@ class TextArea(Text):
 class Select(Input):
     options: Any = field(default_factory=list)  # ["a", "b"], [("value", "Label"), ...], or a function returning that
     sort: bool = False  # keep the options alphabetical (in the language shown); "custom" / "" values stay last
+    radio: bool = False  # shown as a row of buttons, all options in sight (a few short ones), not a list (toolkit 1.5)
     kind: ClassVar[str] = "select"
 
     @staticmethod
@@ -179,7 +180,7 @@ class Select(Input):
         opts = self.current()
         d = {"kind": self.kind, "name": self.name, "label": self.label, "help": self.help, "required": self.required,
              "show_if": self.show_if, "options": opts, "default": self.default if self.default is not None else (opts[0][0] if opts else None),
-             "sort": self.sort}
+             "sort": self.sort, "radio": self.radio}
         return d
 
     def parse(self, raw, resolve):
