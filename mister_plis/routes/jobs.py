@@ -46,7 +46,12 @@ async def api_run(request: Request, tool_id: str, body: dict = Body(default={}))
     job = await asyncio.to_thread(svc.jobs.submit, tool, body.get("params") or {}, prefs=from_cookies(request.cookies),  # copies its inputs
                                   keyword=str(body.get("keyword") or ""), parent=str(body.get("parent") or ""),
                                   title=str(body.get("title") or ""))
-    wait = 0.0 if tool.background else min(float(body.get("wait", 25)), 120)
+    try:  # the job is in already: an odd "wait" only means not waiting for it
+        wait = 0.0 if tool.background else max(0.0, min(float(body.get("wait", 25)), 120.0))
+    except (TypeError, ValueError):
+        wait = 0.0
+    if wait != wait:  # NaN
+        wait = 0.0
     await asyncio.to_thread(svc.jobs.wait, job, wait)
     return svc.job_dict(job, request)
 

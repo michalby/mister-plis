@@ -4,6 +4,13 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.47.2 — 2026-12-10
+
+- Inventory: a reagent a computer added, renumbered by a merge with GitHub, keeps receiving that computer's later
+  edits (they could land on the reagent now under its old number).
+- A lab name longer than 60 characters in config.toml no longer stops the setup page and the lab file (it is cut).
+- An odd `wait` when running a tool, or an empty number of days for backups, is an answer instead of a server error.
+
 ## 0.47.1 — 2026-12-10
 
 - The row-of-buttons choice from 0.47.0 is taken out again (a list does the same); the toolkit is 1.4 again. No tool

@@ -358,7 +358,8 @@ class LabSetup:
         on = settings.enabled_modules()
         printer = asdict(self.printer.settings()) | {"logo": self.printer.logo_data()}
         lab = {
-            "lab": {"name": cur.lab_name or self.backups.lab, "language": cur.language},
+            # a lab file's name is 60 characters at most; a longer one in config.toml must not stop the setup page
+            "lab": {"name": " ".join(str(cur.lab_name or self.backups.lab).split())[:60].rstrip(), "language": cur.language},
             "tool_sources": [{"name": s["name"], "url": s["url"], "branch": s["branch"], "trusted": bool(s.get("trusted"))}
                              for s in self.toolsources.sources()],
             "modules": {"on": "all" if on is None else on},

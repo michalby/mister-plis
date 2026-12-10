@@ -62,6 +62,7 @@ def test_backup_settings_are_checked(client, tmp_path):
         assert client.post("/api/lab", json={"backup_dir": str(tmp_path / "missing")}).status_code == 422
         assert client.post("/api/lab", json={"backup_dir": str(backups.data_path / "jobs")}).status_code == 422
         assert client.post("/api/lab", json={"backup_dir": str(tmp_path), "backup_after_days": 5}).status_code == 422
+        assert client.post("/api/lab", json={"backup_dir": str(tmp_path), "backup_after_days": None}).status_code == 422
         r = client.post("/api/lab", json={"backup_dir": str(tmp_path), "backup_after_days": 3})
         assert r.status_code == 200 and r.json()["backup_dir"] == str(tmp_path.resolve()) and r.json()["backup_after_days"] == 3
         page = client.get("/settings").text

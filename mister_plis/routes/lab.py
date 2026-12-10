@@ -51,7 +51,7 @@ def api_lab_save(body: dict = Body(default={})):
     try:
         after = int(body.get("backup_after_days", 1))
         svc.backups.update(str(body.get("backup_dir") or ""), after)
-    except (ToolError, ValueError) as e:
+    except (ToolError, ValueError, TypeError) as e:
         return JSONResponse({"error": tr(str(e)) if isinstance(e, ToolError) else tr("Invalid number of days.")}, status_code=422)
     return svc.backups.info()
 

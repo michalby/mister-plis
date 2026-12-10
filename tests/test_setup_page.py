@@ -88,6 +88,13 @@ def test_check_then_set_up(client):
         assert backups.settings().lab_name == "Test Lab"
         assert r["state"]["status"] == "set_up" and r["state"]["from"] == "labs/test.toml" and r["state"]["by"] == "Ada"
         assert "Test Lab" in client.get("/").text
+        backups.set_lab_name("")  # config.toml's lab_name then, which may be longer than a lab file takes: cut, not an error
+        before_lab, backups.lab = backups.lab, "A" * 70
+        try:
+            assert client.get("/api/setup").status_code == 200
+            assert tomllib.loads(client.get("/api/setup/export").text)["lab"]["name"] == "A" * 60
+        finally:
+            backups.lab = before_lab
     finally:
         backups.set_lab_name(before_name)
         labsetup.state_file().write_text(before_state, encoding="utf-8")

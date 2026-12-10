@@ -1580,10 +1580,29 @@ class Inventory(gitutil.ManagedClone):
                     i[c.INFO_FIELD] = new
                     _write_json(p, i)
                     break
+        self._renumber_given(renumbered)
         now = time.time()
         return [self._lab_note(c, new, name, c.RENUMBERED.format(key=c.config()["key"], old=old, new=new, name=name,
                                                                  where=self._there), now + n / 1000)
                 for n, (c, old, new, name) in enumerate(renumbered)]
+
+    def _renumber_given(self, renumbered: list) -> None:
+        """The numbers this server gave rows the computers added (sync.GIVEN) follow a renumbering too: a computer's
+        later edit naming its row must reach that row, not the one now under the old number."""
+        from .sync import _read_given, _write_given
+
+        if not (self.root / "client-new-rows-given.json").is_file():
+            return
+        given = _read_given(self)
+        moved = {(c.BOOK, old): new for c, old, new, _name in renumbered}  # at once: 4 → 5 and 5 → 6 don't chain
+        changed = False
+        for books in given.values():
+            for book, m in books.items():
+                for local, rid in m.items():
+                    if (book, rid) in moved:
+                        m[local], changed = moved[(book, rid)], True
+        if changed:
+            _write_given(self, given)
 
     def _clash_notes(self, clashes: list) -> list[str]:
         """Cells changed on both sides, differently (``_merge_workbook``): GitHub's value was kept. One note per row

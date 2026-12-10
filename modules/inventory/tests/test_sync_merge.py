@@ -92,6 +92,8 @@ def test_two_new_rows_with_one_number(both):
     inv, other = both
     mine = inv.save({"name_pl": "glicerol"}, "Ola")
     assert mine["id"] == "4"
+    from modules.inventory.sync import GIVEN, _read_given, _write_given
+    _write_given(inv, {"o1": {"reagents": {"7": "4"}}})  # glicerol was a computer's new row 7: this server gave it 4
     note = inv.add_info("the bottle is almost empty", "Ola", reagent="4")
     _github(other, lambda ws: ws.append([4, "etanol"] + [None] * (ws.max_column - 2)), "add etanol")
     r = inv.sync("Ola")
@@ -99,6 +101,7 @@ def test_two_new_rows_with_one_number(both):
     assert inv.get("4")["name_pl"] == "etanol" and inv.get("5")["name_pl"] == "glicerol"
     out = "\n".join(s["output"] for s in r["steps"])
     assert "label_no 4 “glicerol”, added here, is now label_no 5" in out
+    assert _read_given(inv) == {"o1": {"reagents": {"7": "5"}}} and (inv.root / GIVEN).is_file()  # the computer's edits follow it
     # the note sent about it follows it; a note tells the lab, and the history names the row
     assert note["id"] in {i["id"] for i in inv.infos("5")}
     assert any("print it again" in i["text"] for i in inv.infos("5"))
