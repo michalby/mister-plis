@@ -15,10 +15,10 @@ What is known to be unfinished. Add to it when you leave something undone; take 
 - **Setup code on the Mac app:** a request from 127.0.0.1 counts as the server's own computer, so a forwarder someone
   sets up on that Mac (ssh -L, socat) would let a remote person make the first admin without the code. Needs access to
   the Mac first; left as it is.
-- **Receipt printer (branch `thermal-printer`, 0.48.0, not merged):** protocols printed on a thermal receipt printer
-  over IPP (network, or USB through the serial tunnel), with each reagent's inventory number and place. Tested only
-  against a fake IPP printer and a pty, not the real ESP32 printer (separate repository
-  `esp32-ipp-thermal-printer`). Merge into `beta` once the maintainer has tried it on the hardware.
+- **Receipt printer (0.48.0): not tried on the real printer yet.** Protocols print on a thermal receipt printer over
+  IPP (network, or USB through the serial tunnel), with each reagent's inventory number and place. Tested only against
+  a fake IPP printer and a pty, not the ESP32 printer (separate repository `esp32-ipp-thermal-printer`). Check
+  printing over Wi-Fi and USB, and the layout on real paper.
 - **Clients and a cloud folder** for results (not started; first check what the university allows).
 - **Certificate pinning** for a server with Caddy's `tls internal` isn't built: use a certificate the clients trust,
   or plain HTTP on the lab's own network.
