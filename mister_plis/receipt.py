@@ -43,7 +43,8 @@ DPI = 203
 PAPER = {58: 384, 80: 576}  # paper width (mm) → printable dots
 CONNECTIONS = ("", "network", "usb")
 SPEEDS = {1: 2500, 2: 5000, 3: 8000}  # the IPP print-speed of each level, hundredths of mm/s
-MAX_HEIGHT = 30000  # dots: 1.5 m of paper is surely a mistake
+MAX_HEIGHT = 12000  # dots (1.5 m at 203 dpi): longer is surely a mistake, and printers stop a page at 2 m
+BUSY_WAIT = 120  # seconds to keep trying while the printer prints another job (one receipt takes ~40 s at 9600 baud)
 USB_BAUD = 115200
 
 # --- what is printed -----------------------------------------------------------------------------------------------
@@ -855,11 +856,12 @@ class ReceiptPrinter:
                                     ("name", "job-name", (title or "Protocol")[:120]), ("mime", "document-format", "image/pwg-raster")],
                            job=job) + encode_pwg(img)
         with self._lock:
-            for attempt in range(6):  # busy with the previous job: it is answered at once, so try again shortly
+            give_up = time.monotonic() + BUSY_WAIT  # busy with another job: answered at once, so try again shortly
+            while True:
                 status, a = ipp_parse(t.request(body, timeout=120))
-                if status != 0x0507:
+                if status != 0x0507 or time.monotonic() >= give_up:
                     break
-                time.sleep(2)
+                time.sleep(3)
         if status == 0x0507:
             raise ToolError("The receipt printer is still busy with another print — try again in a moment.")
         if status > 0xFF:

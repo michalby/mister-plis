@@ -12,6 +12,7 @@ each version writes are in `mister_plis/formats.py`; every format is described i
   can be typed in when it isn't found). Any driverless IPP receipt printer works, on the network or on a USB cable to
   the server (Settings → Exports & printing → Receipt printer, or `[receipt_printer]` in the lab file). A client
   prints through the lab's server while it can reach it.
+  A receipt is at most 1.5 m long, and one sent while the printer is busy waits up to 2 minutes for it.
 - Modules can tell where a reagent is kept (`find_reagents`); the inventory finds it by name, formula or number.
 
 ## 0.47.2 — 2026-12-10

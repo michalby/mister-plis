@@ -69,8 +69,10 @@ def test_the_receipt_is_as_long_as_its_content_and_fits_the_paper():
     assert a.mode == "1" and a.width == 384 and b.height > a.height > 200
     assert render(one, 576).width == 576
     assert render(Receipt("Buffer", sections=one.sections, fetch=False)).height < a.height
-    with pytest.raises(ToolError):
-        render(Receipt("Long", sections=[section_from("x", "", [{"kind": "html", "html": "<p>word </p>" * 4000}], [], False)]))
+    long = Receipt("Long", sections=[section_from("x", "", [{"kind": "html", "html": "<p>word </p>" * 1000}], [], False)])
+    with pytest.raises(ToolError, match="1.5 m"):  # well before the 2 m at which a printer stops the page
+        render(long)
+    assert receipt.MAX_HEIGHT / receipt.DPI * 25.4 < 2000
 
 
 def test_pwg_raster_round_trip():
@@ -120,10 +122,16 @@ def test_print_and_check_over_the_network(tmp_path, monkeypatch):
         p.update({"connection": "network", "address": f"127.0.0.1:{srv.server_port}", "darkness": 20, "speed": 1})
         assert p.info()["configured"] and p.check() == "Test receipt: ready"
         _FakeIpp.seen.clear()
-        _FakeIpp.busy = 1  # busy with another print at first: tried again
+        _FakeIpp.busy = 3  # busy with another print at first: tried again
         img = render(Receipt("Buffer", sections=[section_from("NaCl", "", OUTPUTS, [], False)]))
         assert p.print(img, "Buffer", "Ola") == "Sent to the receipt printer."
-        assert len(_FakeIpp.seen) == 2
+        assert len(_FakeIpp.seen) == 4
+        _FakeIpp.busy = 10**6  # busy for good: given up after BUSY_WAIT, with a message
+        clock = iter(range(0, 10**6, 50))
+        monkeypatch.setattr(receipt.time, "monotonic", lambda: next(clock))
+        with pytest.raises(ToolError, match="still busy"):
+            p.print(img, "Buffer", "Ola")
+        _FakeIpp.busy = 0
         path, body = _FakeIpp.seen[-1]
         assert path == "/ipp/print" and b"image/pwg-raster" in body and b"print-darkness" in body and b"Ola" in body
         doc = body[body.index(b"RaS2"):]
