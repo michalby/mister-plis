@@ -32,7 +32,7 @@ class Services:
     """What the base offers its own routes and the modules. The attributes are set by :func:`build`."""
 
     # the stores (set by build)
-    jobs = backups = uploads = registry = printer = feedback = None
+    jobs = backups = uploads = registry = printer = receipt_printer = feedback = None
     lab_accounts = sign_in_throttle = merged_people = modules = lab = None
     notifications = None  # what happened, for whoever wants to hear (mister_plis/notify.py)
     toolsources = None
@@ -321,6 +321,14 @@ class Services:
             raise ToolError("No labels sent.")
         return [Label.from_dict(d) for d in raw[:500]]
 
+    def print_receipt(self, body: dict) -> str:
+        """The protocol's receipt, drawn and sent to the lab's receipt printer (receipt.py)."""
+        from . import receipt
+        from .i18n import tr
+
+        r = receipt.build(body, self.registry, tr)
+        return self.receipt_printer.print(receipt.render(r, self.receipt_printer.settings().dots), r.title, r.person)
+
     @staticmethod
     def label_options(body: dict) -> dict:
         """One print's tape, resolution and cut choices (the rest come from Settings → Exports & printing)."""
@@ -419,6 +427,7 @@ def build() -> Services:
     from .feedback import FeedbackStore
     from .jobs import JobManager, UploadStore
     from .labels import Printer
+    from .receipt import ReceiptPrinter
     from .modules import Modules
     from .people import People
     from .registry import registry
@@ -442,6 +451,7 @@ def build() -> Services:
     svc.backups = Backups(settings.data_path, svc.jobs, settings.lab_name)
     svc.printer = Printer(settings.data_path)
     svc.printer.keep_old_logo(labsetup.old_logo)  # once: a server that printed labels before keeps its logo
+    svc.receipt_printer = ReceiptPrinter(settings.data_path)  # the thermal printer for protocols (receipt.py)
     svc.feedback = FeedbackStore(settings.data_path)
     svc.merged_people = People(settings.data_path)
     prefs_mod.canonical_name = svc.merged_people.canonical  # an old (merged) name in a cookie is read as the kept one
@@ -460,6 +470,7 @@ def build() -> Services:
             tool_where=lambda: {i: "server" for i in toolsources.on_server()},
             feedback=svc.feedback,
             print_labels=lambda body: svc.printer.print(svc.labels_from(body), svc.label_options(body)),
+            print_receipt=lambda body: svc.print_receipt(body),
             notifications=svc.notifications))
 
         def revoke(acct: dict) -> None:  # a reset or changed password: the account's computers sign in again
@@ -604,7 +615,7 @@ def load_modules(app) -> None:
         svc.sync_client.modules = svc.modules  # the modules' data on this client (Module.sync)
     svc.lab = labsetup.LabSetup(settings.data_path, backups=svc.backups, printer=svc.printer, toolsources=svc.toolsources,
                                 modules=svc.modules, registry=svc.registry, jobs_count=lambda: len(svc.jobs.recent(10**9)),
-                                updater=updater, storage=storage)
+                                updater=updater, storage=storage, receipt_printer=svc.receipt_printer)
     svc.lab.apply_pending_modules()  # a lab file's [module.<id>] tables that waited for their module
     if not role_mod.can("lab_setup") and labsetup.is_new():
         svc.lab.skip("")  # a client has no setup of its own: what it needs comes from the lab's server (/sync)

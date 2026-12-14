@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from mister_plis import gitutil
-from mister_plis.modules import Module, NavItem, SettingsTab, SetupField, SetupGroup, plan_rows
+from mister_plis.modules import Hooks, Module, NavItem, SettingsTab, SetupField, SetupGroup, plan_rows
 from mister_plis.storage import move_folder_once
 
 from .sync import SYNC
@@ -229,6 +229,12 @@ def _sync_loop(svc) -> None:  # pragma: no cover - a background thread
         svc.inventory.auto_sync_loop()
 
 
+def _find_reagents(svc, queries: list) -> dict:
+    from .lookup import find
+
+    return find(svc.inventory, queries)
+
+
 module = Module(
     id="inventory",
     name="Inventory",
@@ -249,6 +255,7 @@ module = Module(
     setup_intro="The lab's reagents and consumables: two workbooks in a git repository, edited from the pages and synced cell by cell.",
     lab_settings=lab_settings,
     configure=configure,
+    hooks=Hooks(find_reagents=_find_reagents),  # where a protocol's reagents are, printed on its receipt
     sync=SYNC,  # on a client: a copy of the server's, edited offline and sent back (sync.py)
     standalone=True,  # on its own: the same copy, synced with GitHub directly (standalone.py)
 )

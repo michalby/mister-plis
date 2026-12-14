@@ -88,6 +88,7 @@
             title,
             el("button", { type: "button", class: "btn btn-small", onclick: () => { if (confirm(MP.t("Remove all {n} from the protocol?", { n: d.items.length }))) save({ title: load().title, items: [], extra_labels: [], labels: load().labels }); } }, MP.t("Clear")),
             MP.labelStrip ? el("button", { type: "button", class: "btn btn-small", title: MP.t("All the reagents in this protocol on one strip of P-touch tape"), onclick: () => MP.labelStrip() }, icon("tag", 14), MP.t("Labels")) : null,
+            MP.receipt ? el("button", { type: "button", class: "btn btn-small", title: MP.t("The protocol on a strip of receipt paper, with where each reagent is kept"), onclick: () => MP.receipt() }, icon("receipt", 14), MP.t("Receipt")) : null,
             MP.exportBtn("pdf", { onclick: print, label: MP.t("Print protocol"), title: MP.t("Everything in the protocol on one PDF, to print") }))),
         el("div", { class: "job-list" }, rows),
         el("p", { class: "muted protocol-note" }, MP.t("Kept in this browser — every calculator with “Add to protocol” collects into this one list.")));

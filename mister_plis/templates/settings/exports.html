@@ -1,5 +1,5 @@
 {% from "settings/macros.html" import choice, setting, scope %}
-<p class="lede tab-lede">{{ _("How the files you download look, and the label printer every tool that makes labels prints to. Every tool's results follow these.") }}</p>
+<p class="lede tab-lede">{{ _("How the files you download look, the label printer every tool that makes labels prints to, and the receipt printer for protocols. Every tool's results follow these.") }}</p>
 
 <section class="panel">
   <div class="panel-head"><h2>{{ icon("download", 18) }} {{ _("Files you download") }} {{ scope(false) }}</h2></div>
@@ -58,6 +58,55 @@
     <div class="setting-help" id="printer-status"></div>
     <div class="seg"><button type="button" id="printer-check">{{ _("Check printer") }}</button></div>
   {% endcall %}
+</section>
+<section class="panel" id="receipt-panel">
+  <script type="application/json" id="receipt-info">{{ receipt_printer|tojson }}</script>
+  <div class="panel-head"><h2>{{ icon("receipt", 18) }} {{ _("Receipt printer") }} {{ scope(true) }}</h2></div>
+  {% call setting("Connection", "A thermal receipt printer that prints over IPP, for protocols: the “Receipt” button under the protocol prints it on a strip of paper, with where each reagent is kept. On the lab's network, or on a USB cable to this server. It doesn't need to be added to the computer's printers.") %}
+    <div class="seg receipt-seg" data-key="connection" role="radiogroup">
+      <button type="button" role="radio" data-value="">{{ _("None") }}</button>
+      <button type="button" role="radio" data-value="network">{{ _("Network") }}</button>
+      <button type="button" role="radio" data-value="usb">USB</button>
+    </div>
+  {% endcall %}
+  <div class="receipt-network" hidden>
+  {% call setting("Printer address", "Its name or IP address on the lab network, e.g. thermal-printer.local or 192.168.1.60 (its settings page shows both). A fixed address in the router is safest.") %}
+    <div class="setting-input backup-dir">
+      <div class="control"><input type="text" id="receipt-address" spellcheck="false" placeholder="thermal-printer.local"></div>
+      <button type="button" class="btn btn-small" id="receipt-address-save">{{ _("Save") }}</button>
+    </div>
+  {% endcall %}
+  </div>
+  <div class="receipt-usb" hidden>
+  {% call setting("USB port", "The printer's serial port on this server. “Find it by itself” tries each USB serial port until the printer answers.") %}
+    <div class="setting-input backup-dir">
+      <div class="control"><select id="receipt-port"><option value="auto">{{ _("Find it by itself") }}</option></select></div>
+      <button type="button" class="btn btn-small" id="receipt-ports">{{ _("List ports") }}</button>
+    </div>
+  {% endcall %}
+  </div>
+  <div class="receipt-on" hidden>
+  {% call setting("Paper width", "The width of the paper roll: 48 mm of it is printed on 58 mm paper, 72 mm on 80 mm paper.") %}
+    <div class="seg receipt-seg" data-key="paper_mm" role="radiogroup">
+      {% for p in receipt_printer.paper_choices %}<button type="button" role="radio" data-value="{{ p }}">{{ p }} mm</button>{% endfor %}
+    </div>
+  {% endcall %}
+  {% call setting("Darkness", "Added to the printer's own darkness for every receipt. Darker is easier to read, but slower and the paper fades sooner.") %}
+    <div class="setting-input"><input type="range" id="receipt-darkness" min="-50" max="50" step="10"> <output id="receipt-darkness-out"></output></div>
+  {% endcall %}
+  {% call setting("Speed", "Slower prints darker and more evenly, especially with a weak power supply.") %}
+    <div class="seg receipt-seg" data-key="speed" role="radiogroup">
+      <button type="button" role="radio" data-value="0">{{ _("Printer's own") }}</button>
+      <button type="button" role="radio" data-value="1">{{ _("Slow") }}</button>
+      <button type="button" role="radio" data-value="2">{{ _("Normal") }}</button>
+      <button type="button" role="radio" data-value="3">{{ _("Fast") }}</button>
+    </div>
+  {% endcall %}
+  {% call setting("Printer status", "") %}
+    <div class="setting-help" id="receipt-status"></div>
+    <div class="seg"><button type="button" id="receipt-check">{{ _("Check printer") }}</button></div>
+  {% endcall %}
+  </div>
 </section>
 {% endif %}
 {% for p in module_panels("settings:exports") %}{% include p %}{% endfor %}

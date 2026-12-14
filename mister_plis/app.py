@@ -75,7 +75,7 @@ def _mount(app: FastAPI, router) -> None:
 def create_app(*, with_modules: bool = True) -> FastAPI:
     """The app for this process's role (role.ROLE, read now). ``with_modules``: load the modules into it (once per
     process: a second app, built by a test as a client, goes without)."""
-    from .routes import accounts, client, jobs, lab, labels, pages, setup, standalone, system, toolsources
+    from .routes import accounts, client, jobs, lab, labels, pages, receipt, setup, standalone, system, toolsources
 
     # The API's reference (/api/docs) only where this machine asks for it (api_docs = 1): it maps every route for anyone
     app = FastAPI(title="MISTER PLIS", version=__version__, lifespan=lifespan, redoc_url=None,
@@ -85,7 +85,7 @@ def create_app(*, with_modules: bool = True) -> FastAPI:
     middleware.install(app)
     web_errors.install(app)
     app.mount("/static", StaticFiles(directory=PKG / "static"), name="static")
-    routers = [pages.router, jobs.router, labels.router]
+    routers = [pages.router, jobs.router, labels.router, receipt.router]
     if role.can("feedback_store"):
         routers.append(pages.feedback)
     elif role.can("sync_client"):  # a client: feedback goes to the lab's server with the sync

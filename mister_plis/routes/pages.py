@@ -86,7 +86,7 @@ def settings_page(request: Request, tab: str = ""):
         extra = {"reach": reach(request), "first_needs_code": not svc.lab_accounts.any() and not setupcode.from_this_computer(request)}
     st = svc.sync_client.status() if svc.sync_client is not None and role.is_client() else {}
     return page(request, "settings.html", tabs=tabs, default_tab=default, pref_options=PREFS, lab=svc.backups.info(),
-                label_printer=svc.printer.info(), results_dir=str(svc.jobs.root), retention_days=svc.keep_days()[0],
+                label_printer=svc.printer.info(), receipt_printer=svc.receipt_printer.info(), results_dir=str(svc.jobs.root), retention_days=svc.keep_days()[0],
                 setup_state={**lab.state(), "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(lab.state()["at"] or 0))},
                 instance_id=lab.state()["instance"].get("id", ""), account_mode=access.mode(),
                 lab_server=st.get("server", ""), paired_person=st.get("person", ""), **extra)

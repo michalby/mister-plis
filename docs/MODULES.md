@@ -108,6 +108,7 @@ A module may also import the base's public helpers (`mister_plis.errors`, `miste
 | `job_flags(job, full) → dict` | extra fields on every job in the API, e.g. `{"in_tm": True}`. `full=False` is the job list: keep it cheap. |
 | `people() → [(name, when, what)]` | counts on Settings → People (`what` is a counter name, e.g. `"kept"`), or `what=None` for a name to offer when choosing a person |
 | `rename_person(old, new, by) → {what: n}` | when two names of one person are merged |
+| `find_reagents(service, queries) → {query: [{no, name, category, place}]}` | where the lab keeps a reagent, found by name, formula or number ("12", "#12"); printed next to a protocol's calculations on its receipt. The inventory module gives it. |
 
 On the browser's side, `app.js` defines `MP.hooks`:
 

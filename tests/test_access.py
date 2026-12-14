@@ -31,6 +31,7 @@ def test_every_route_that_changes_something_is_marked(client):
     ("/api/system/restart", "settings"), ("/api/tools/sources", "settings"), ("/api/setup/apply", "settings"),
     ("/api/transfer/export", "settings"), ("/api/system/credentials", "settings"), ("/api/label/printer", "settings"),
     ("/api/tools/{tool_id}/run", "work"), ("/api/label/print", "work"), ("/api/jobs/{job_id}/title", "work"),
+    ("/api/receipt/printer", "settings"), ("/api/receipt/print", "work"),
     ("/api/history/clear", "work"),  # clearing everyone's asks for settings inside the route
     ("/api/tm/backup", "settings"), ("/api/notes/sync", "settings"), ("/api/reagents/sync", "settings"),
     ("/api/reagents/fields", "settings"), ("/api/reagents", "work"), ("/api/tm/projects", "work"),

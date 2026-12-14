@@ -4,6 +4,17 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.48.0 — 2026-12-14
+
+- Protocols print on a thermal receipt printer: the “Receipt” button under the protocol prints a short strip to take
+  to the balance instead of an A4 sheet — the main numbers large, the recipe, warnings, and where each reagent is
+  kept (its inventory number and storage place, in a “To fetch” list at the top and next to each result; a number
+  can be typed in when it isn't found). Any driverless IPP receipt printer works, on the network or on a USB cable to
+  the server (Settings → Exports & printing → Receipt printer, or `[receipt_printer]` in the lab file). A client
+  prints through the lab's server while it can reach it.
+  A receipt is at most 1.5 m long, and one sent while the printer is busy waits up to 2 minutes for it.
+- Modules can tell where a reagent is kept (`find_reagents`); the inventory finds it by name, formula or number.
+
 ## 0.47.2 — 2026-12-10
 
 - Inventory: a reagent a computer added, renumbered by a merge with GitHub, keeps receiving that computer's later
