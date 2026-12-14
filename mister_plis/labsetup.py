@@ -64,8 +64,9 @@ class LabSetup:
     passed in (mister_plis/app.py), so this never names a module."""
 
     def __init__(self, data_path: Path, *, backups, printer, toolsources, modules, registry, jobs_count: Callable[[], int],
-                 updater, storage):
+                 updater, storage, receipt_printer=None):
         self.data_path = data_path
+        self.receipt_printer = receipt_printer
         self.backups, self.printer, self.toolsources = backups, printer, toolsources
         self.modules, self.registry, self.jobs_count = modules, registry, jobs_count
         self.updater, self.storage = updater, storage
@@ -157,6 +158,11 @@ class LabSetup:
             if key == "logo":  # a picture: say so, rather than show its data
                 row.update(old=_picture(printer["logo"]), new=_picture(new))
             yield row, lambda k=key, v=new: self.printer.update({k: v})
+        if self.receipt_printer is not None:
+            receipt = asdict(self.receipt_printer.settings())
+            for key, new in lab.get("receipt_printer", {}).items():
+                yield (self._row("receipt_printer", key, BASE["receipt_printer"][key][0], receipt.get(key), new),
+                       lambda k=key, v=new: self.receipt_printer.update({k: v}))
         tools = lab.get("tools", {})
         if "bundled_off" in tools:
             yield (self._row("tools", "bundled_off", BASE["tools"]["bundled_off"][0], ", ".join(self.toolsources.bundled_off()),
@@ -372,6 +378,7 @@ class LabSetup:
                      "storage_folder": "" if settings.storage_path == settings.data_path else str(settings.storage_path)},
             "backup": {"folder": cur.backup_dir, "after_days": cur.backup_after_days},
             "label_printer": {k: printer[k] for k in BASE["label_printer"] if k in printer},
+            **({"receipt_printer": asdict(self.receipt_printer.settings())} if self.receipt_printer is not None else {}),
             "updates": {"auto": self.updater.auto_settings()["mode"], **_update_settings()},
         }
         tools = {}

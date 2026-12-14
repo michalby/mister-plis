@@ -95,6 +95,9 @@ class Hooks:
     people: Callable[[], list] | None = None
     # (old, new, by) → {what: count}: a person merged into another one (Settings → People)
     rename_person: Callable[[str, str, str], dict] | None = None
+    # (service, queries) → {query: [{"no", "name", "category", "place"}]}: the lab's containers of a reagent, found by
+    # its name (or formula) or by its number ("12", "#12") — printed next to a protocol's calculations (receipts)
+    find_reagents: Callable[[Any, list], dict] | None = None
 
 
 @dataclass
@@ -427,6 +430,21 @@ class Modules:
 
     def people(self) -> list:
         return [p for l in self.loaded.values() if l.module.hooks.people for p in (l.module.hooks.people() or [])]
+
+    def find_reagents(self, queries: list[str]) -> dict:
+        """Where each reagent is (``Hooks.find_reagents``): {query: [{"no", "name", "category", "place"}]}; a query no
+        module knows is left out."""
+        out: dict = {}
+        for mid, l in self.loaded.items():
+            if not l.module.hooks.find_reagents:
+                continue
+            try:
+                for q, found in (l.module.hooks.find_reagents(l.service, list(queries)) or {}).items():
+                    if found:
+                        out.setdefault(q, []).extend(found)
+            except Exception as e:  # pragma: no cover - a module must not stop a print
+                print(f"module {mid}: find_reagents failed: {e}", file=sys.stderr)
+        return out
 
     def rename_person(self, old: str, new: str, by: str) -> dict:
         out: dict = {}

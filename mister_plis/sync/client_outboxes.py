@@ -84,6 +84,22 @@ class Outboxes:
         finally:
             _close(c)
 
+    def print_receipt(self, body: dict) -> str:
+        """A protocol's receipt is printed by the lab's server, on its receipt printer — now or not at all: a receipt
+        is taken to the bench at once, so it doesn't wait in a queue."""
+        if not self.paired:
+            raise ToolError("Receipts are printed by the lab's server: connect this computer to it first.")
+        try:
+            c, _ = self._open()
+        except Offline:
+            raise ToolError("Receipts are printed by the lab's server, which this computer can't reach now.") from None
+        try:
+            return str(self._call(c, "POST", "/receipt", json=body).get("message") or "")
+        except Offline:
+            raise ToolError("Receipts are printed by the lab's server, which this computer can't reach now.") from None
+        finally:
+            _close(c)
+
     def queue_labels(self, body: dict) -> str:
         if not self.paired:
             raise ToolError("Labels are printed by the lab's server: connect this computer to it first.")

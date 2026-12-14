@@ -1227,3 +1227,17 @@ details.setup-group > summary .muted { font-size: 13px; }
 .side-more { opacity: .7; font-size: 13px; }
 .home-hidden { margin: 8px 0 24px; font-size: 13px; }
 .home-hidden .link { display: inline-flex; align-items: center; gap: 6px; }
+
+/* the protocol's receipt (receipt.js) */
+dialog.receipt-dialog { width: min(820px, calc(100vw - 32px)); }
+.receipt-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+.receipt-preview { display: grid; justify-items: center; gap: 6px; padding: 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); max-height: calc(100vh - 260px); overflow-y: auto; }
+.receipt-preview img { display: block; width: 210px; height: auto; image-rendering: pixelated; background: #fff; border-radius: 2px; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.receipt-side { display: grid; gap: 12px; align-content: start; }
+.receipt-dialog .label-rows { margin-top: 0; max-height: none; }
+.receipt-dialog .label-row { grid-template-columns: minmax(0, 1fr); }
+.receipt-dialog .label-row-from { font-size: 13px; font-weight: 600; margin-bottom: 0; }
+.receipt-reagent { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 4px; }
+.receipt-where { font-size: .85em; overflow-wrap: anywhere; }
+#receipt-darkness { width: 160px; vertical-align: middle; }
+@media (max-width: 720px) { .receipt-body { grid-template-columns: minmax(0, 1fr); } }

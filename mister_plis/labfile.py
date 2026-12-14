@@ -132,6 +132,14 @@ BASE: dict[str, dict[str, tuple[str, Callable]]] = {
         "chain": ("Label printer: chain printing", _bool),
         "logo": ("Logo on the labels", _logo),
     },
+    "receipt_printer": {
+        "connection": ("Receipt printer: connection", _choice("", "network", "usb")),
+        "address": ("Receipt printer's address", _text(200)),
+        "usb_port": ("Receipt printer: USB port", _text(200)),
+        "paper_mm": ("Receipt paper (mm)", _choice(58, 80)),
+        "darkness": ("Receipt printer: darkness", _int(-50, 50)),
+        "speed": ("Receipt printer: speed", _choice(0, 1, 2, 3)),
+    },
     "updates": {
         "auto": ("Update by itself", _choice("off", "night")),
         "channel": ("Release channel", _choice("beta", "stable")),
@@ -393,7 +401,7 @@ def dumps(lab: dict, header: str = "") -> str:
         table("modules", lab["modules"])
     for mid, t in lab.get("module", {}).items():
         table(f"module.{_key(mid)}", t)
-    for section in ("tools", "jobs", "backup", "label_printer", "updates"):
+    for section in ("tools", "jobs", "backup", "label_printer", "receipt_printer", "updates"):
         if section in lab:
             table(section, lab[section])
     for tid, t in lab.get("tool", {}).items():

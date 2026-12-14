@@ -517,6 +517,16 @@ def register(app, svc: SimpleNamespace) -> None:
                 svc.printed.add(lid)
         return {"message": message}
 
+    # ---- a protocol's receipt a client asks the lab's receipt printer for (only while it reaches the server) ----
+    @app.post(f"{PREFIX}/receipt", dependencies=SYNC)
+    def receipt(body: dict = Body(default={})):
+        if getattr(svc, "print_receipt", None) is None:
+            raise HTTPException(404, tr("No receipt printer here."))
+        try:
+            return {"message": svc.print_receipt(body)}
+        except ToolError as e:
+            raise HTTPException(422, tr(str(e))) from None
+
     # ---- feedback written on a client: onto the lab's Feedback list ----
     @app.post(f"{PREFIX}/feedback", dependencies=SYNC)
     def feedback(request: Request, body: dict = Body(default={})):

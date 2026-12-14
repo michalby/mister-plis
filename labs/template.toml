@@ -72,6 +72,15 @@ format = 1
 #                             # file, e.g. "our-logo.png", or an https:// address; "" = no logo. A downloaded lab
 #                             # file carries the picture itself (logo = "data:image/png;base64,…")
 
+# ---- the receipt printer (a thermal printer for protocols, speaking IPP) -------------------------------------------
+# [receipt_printer]
+# connection = ""             # "network", "usb" (a USB cable to the server) or "" (none)
+# address = "thermal-printer.local"  # network: its host name or IP address, optionally :port or a whole ipp:// address
+# usb_port = "auto"           # usb: "auto" (the first that answers) or a serial port, e.g. "/dev/cu.usbserial-0001"
+# paper_mm = 58               # 58 or 80
+# darkness = 0                # -50 … 50, added to the printer's own darkness
+# speed = 0                   # 0 = the printer's own, 1 slow, 2 normal, 3 fast
+
 # ---- updates ------------------------------------------------------------------------------------------------------
 # [updates]
 # auto = "off"                # "night" = pull new code and restart at night; "off" = only with Sync with git
