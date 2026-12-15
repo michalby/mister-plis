@@ -61,7 +61,10 @@ TOOLKIT_API = 1
 # and tool_data_json(name) (a lab-saved list, written whole and safely). Also, without a new name: safe_filename
 # normalises (NFC: a decomposed "ę" stays "ę") and caps a name at 150 bytes keeping its extension; zip_files numbers
 # two files of the same name; Number inputs and number columns refuse nan / inf / 1e400.
-TOOLKIT_VERSION = "1.4"
+# "1.5" adds outputs.Table(receipt=...): the columns of a table printed on the result's receipt (a strip of thermal
+# paper for the bench, e.g. each sample's volumes to pipette), and outputs.Metric(receipt=...): whether a number is
+# printed large on it (default: when highlighted). A tool may pass them only when TOOLKIT_VERSION >= "1.5".
+TOOLKIT_VERSION = "1.5"
 
 __all__ = [
     "TOOLKIT_API", "TOOLKIT_VERSION",

@@ -71,6 +71,49 @@ class Section:
     text: list[list[tuple[str, bool]]] = field(default_factory=list)  # paragraphs of (text, bold) runs
     small: list[tuple[str, str]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    tables: list["Grid"] = field(default_factory=list)
+
+
+@dataclass
+class Grid:
+    """A table a tool marked for receipts (``outputs.Table(receipt=...)``): a row per sample, with a tick box."""
+    title: str
+    headers: list[str]
+    rows: list[list[str]]
+    numeric: list[bool]
+
+
+def _cell_text(v, decimal: str) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "✓" if v else ""
+    if isinstance(v, (int, float)):
+        t = f"{v:g}" if isinstance(v, float) else str(v)
+        return t.replace(".", ",") if decimal == "," else t
+    return " ".join(str(v).split())[:80]
+
+
+def grid_from(o: dict, decimal: str = ".") -> Grid | None:
+    spec = o.get("receipt")
+    if not isinstance(spec, list):
+        return None
+    cols = [c for c in spec if isinstance(c, dict) and isinstance(c.get("index"), int)][:8]
+    columns, numeric = o.get("columns") or [], o.get("numeric") or []
+    cols = [c for c in cols if 0 <= c["index"] < len(columns)]
+    if not cols:
+        return None
+    raw = [[r[c["index"]] if c["index"] < len(r) else None for c in cols] for r in (o.get("rows") or [])[:200] if isinstance(r, list)]
+    places = []  # each column's numbers with as many decimals as its most precise one (16.0 under 14.5), at most 4
+    for j in range(len(cols)):
+        nums = [v for v in (row[j] for row in raw) if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        places.append(min(4, max((len(f"{v:g}".partition(".")[2]) for v in nums if "e" not in f"{v:g}"), default=0)))
+    rows = [[(f"{v:.{places[j]}f}".replace(".", "," if decimal == "," else ".")
+              if isinstance(v, (int, float)) and not isinstance(v, bool) else _cell_text(v, decimal)) for j, v in enumerate(row)]
+            for row in raw]
+    return Grid(" ".join(str(o.get("title") or "").split())[:120],
+                [" ".join(str(c.get("label") or columns[c["index"]]).split())[:60] for c in cols], rows,
+                [bool(numeric[c["index"]]) if c["index"] < len(numeric) else False for c in cols])
 
 
 @dataclass
@@ -81,6 +124,7 @@ class Receipt:
     sections: list[Section] = field(default_factory=list)
     fetch: bool = True  # the "To fetch" list at the top
     fetch_title: str = "To fetch"
+    single: bool = False  # one result's receipt (its result page), not a protocol's
 
     def fetch_list(self) -> list[Place]:
         seen, out = set(), []
@@ -138,29 +182,38 @@ def html_runs(html: str) -> list[list[tuple[str, bool]]]:
     return p.done()
 
 
-def _value(o: dict) -> str:
+def _value(o: dict, decimal: str = ".") -> str:
     unit = str(o.get("unit") or "").strip()
-    return f"{o.get('value', '')} {unit}".strip()
+    value = str(o.get("value", ""))
+    if isinstance(o.get("raw"), (int, float)) and not isinstance(o.get("raw"), bool):  # as the screen shows it
+        value = value.replace(".", ",") if decimal == "," else value.replace(",", ".")
+    return f"{value} {unit}".strip()
 
 
-def section_from(heading: str, tool: str, outputs: list, places: list[Place], everything: bool) -> Section:
-    """One protocol result as a receipt section: the main numbers, the recipe, warnings (and with ``everything``, the
-    other numbers and the tables)."""
+def section_from(heading: str, tool: str, outputs: list, places: list[Place], everything: bool,
+                 decimal: str = ".") -> Section:
+    """One protocol result as a receipt section: the main numbers, the recipe, warnings, the tables the tool marked for
+    receipts (and with ``everything``, the other numbers and tables)."""
     s = Section(" ".join(heading.split())[:160], tool, places)
     for o in outputs or []:
         if not isinstance(o, dict):
             continue
         kind = o.get("kind")
+        if kind == "table" and o.get("receipt"):
+            grid = grid_from(o, decimal)
+            if grid:
+                s.tables.append(grid)
+                continue
         if kind == "metric":
-            row = (" ".join(str(o.get("label") or "").split()), _value(o))
-            if o.get("highlight"):
+            row = (" ".join(str(o.get("label") or "").split()), _value(o, decimal))
+            if o.get("receipt", o.get("highlight")):
                 s.big.append(row)
             elif everything:
                 s.small.append(row)
         elif kind == "html":
             s.text += html_runs(str(o.get("html") or ""))
         elif kind == "alert" and o.get("level") in ("warning", "error"):
-            s.warnings += [" ".join(t for t, _ in p) for p in html_runs(str(o.get("html") or ""))]
+            s.warnings += [" ".join("".join(t for t, _ in p).split()) for p in html_runs(str(o.get("html") or ""))]
         elif kind == "text" and everything:
             title = o.get("title")
             lines = [ln for ln in str(o.get("text") or "").splitlines() if ln.strip()]
@@ -180,8 +233,8 @@ def section_from(heading: str, tool: str, outputs: list, places: list[Place], ev
                 if rest:
                     run.append(("  " + " · ".join(rest), False))
                 s.text.append(run)
-    if not s.big and not s.text and not everything:  # a tool without highlighted numbers or a recipe: show them all
-        return section_from(heading, tool, outputs, places, True)
+    if not s.big and not s.text and not s.tables and not everything:  # nothing marked as the main thing: everything
+        return section_from(heading, tool, outputs, places, True, decimal)
     return s
 
 
@@ -207,9 +260,11 @@ def build(body: dict, registry, tr) -> Receipt:
         places = [Place.from_dict(p) for p in (it.get("places") or [])[:6] if isinstance(p, dict)]
         sections.append(section_from(heading or tr("Result"), name if name != heading else "",
                                      [o for o in it.get("outputs") or [] if isinstance(o, dict)][:200],
-                                     [p for p in places if p.no or p.name], everything))
+                                     [p for p in places if p.no or p.name], everything,
+                                     "," if body.get("decimal") == "comma" else "."))
     return Receipt(line(body.get("title"), 120) or tr("Protocol"), line(body.get("date"), 30), line(body.get("person"), 60),
-                   sections, fetch=body.get("fetch") is not False, fetch_title=tr("To fetch"))
+                   sections, fetch=body.get("fetch") is not False, fetch_title=tr("To fetch"),
+                   single=bool(body.get("single")) and len(sections) == 1)
 
 
 def reagent_queries(it: dict, registry) -> list[str]:
@@ -367,6 +422,101 @@ class _Canvas:
         return self.img.crop((0, 0, self.w, max(1, self.y)))
 
 
+def _grid(c: "_Canvas", g: Grid, size) -> None:
+    """A table as columns: the first one (the sample) wraps, the others are right-aligned numbers; a tick box per row,
+    to cross off as each sample is pipetted. Too many columns for the paper: each row as a small block instead."""
+    c.y += size(6)
+    if g.title:
+        c.para([(g.title.upper(), True)], size(17), gap=4)
+    left, right = c.m, c.w - c.m
+    for fs, boxes in ((size(21), True), (size(19), True), (size(18), False), (size(16), False)):
+        hs = fs - 3
+        box = round(fs * 0.85) + 8 if boxes else 0
+        widths = []
+        for j in range(1, len(g.headers)):
+            word = max((c.width(w, hs, True) for w in g.headers[j].split()), default=0)
+            cells = max((c.width(r[j], fs, True) for r in g.rows if j < len(r)), default=0)
+            widths.append(max(word, cells) + 12)
+        name_w = right - left - box - sum(widths)
+        if name_w >= 70:
+            break
+    else:  # doesn't fit as columns
+        for r in g.rows:
+            c.para([(r[0] if r else "", True)], size(20), gap=0)
+            c.para([("  " + " · ".join(f"{h}: {v}" for h, v in zip(g.headers[1:], r[1:]) if v), False)], size(18), gap=4)
+        return
+    x_name = left + box
+    edges = [x_name + name_w]
+    for w in widths:
+        edges.append(edges[-1] + w)  # right edge of each number column
+    # the headings: each wrapped in its column, bottom-aligned
+    heads = [c.wrap([(g.headers[0], True)], hs, x_name, x_name + name_w - 6)]
+    heads += [c.wrap([(g.headers[j], True)], hs, 0, widths[j - 1] - 8) for j in range(1, len(g.headers))]
+    line_h = round(hs * 1.18)
+    rows_h = max(len(h) for h in heads) * line_h
+    c.need(rows_h + 6)
+    top = c.y
+    for j, lines in enumerate(heads):
+        y = top + rows_h - len(lines) * line_h
+        for line in lines:
+            t = "".join(p for p, _ in line).strip()
+            if j == 0:
+                c.text(x_name, y, t, hs, True)
+            else:
+                c.text(edges[j] - 4 - c.width(t, hs, True), y, t, hs, True)
+            y += line_h
+    c.y = top + rows_h + 2
+    c.d.rectangle((left, c.y, right, c.y + 1), fill=0)
+    c.y += 6
+    row_h = round(fs * 1.2)
+    for n, r in enumerate(g.rows):
+        name_lines = c.wrap([(r[0] if r else "", False)], fs, x_name, x_name + name_w - 6)
+        h = max(1, len(name_lines)) * row_h
+        c.need(h + 8)
+        y0 = c.y
+        if boxes:
+            side = round(fs * 0.85)
+            c.box(left, y0 + round((row_h - side) / 2), side)
+        for k, line in enumerate(name_lines):
+            c.text(x_name, y0 + k * row_h, "".join(p for p, _ in line).strip(), fs)
+        for j in range(1, len(g.headers)):
+            v = r[j] if j < len(r) else ""
+            c.text(edges[j] - 4 - c.width(v, fs, True), y0, v, fs, True)
+        c.y = y0 + h + 3
+        if n < len(g.rows) - 1:
+            for x in range(left, right, 6):
+                c.d.point((x, c.y), fill=0)
+            c.y += 4
+    c.y += 6
+
+
+def _body(c: "_Canvas", s: Section, size) -> None:
+    """A section's main numbers, recipe, tables, warnings and other numbers."""
+    for label, value in s.big:
+        c.para([(label, False)], size(19), gap=0)
+        c.para([(value, True)], size(42), gap=4)
+    for para in s.text:
+        c.para(para, size(21), gap=4)
+    for g in s.tables:
+        _grid(c, g, size)
+    for w in s.warnings:
+        top = c.y
+        c.para([("! " + w, True)], size(19), x0=c.m + 10, gap=2)
+        c.d.rectangle((c.m, top, c.m + 4, c.y - 2), fill=0)
+    if s.small:
+        col = c.w - c.m
+        for label, value in s.small:
+            vw = c.width(value, size(19), True)
+            lines = c.wrap([(label, False)], size(19), c.m, col - vw - 10)
+            line_h = round(size(19) * 1.22)
+            c.need(line_h * len(lines))
+            c.text(col - vw, c.y, value, size(19), True)
+            for line in lines:
+                c.text(c.m, c.y, "".join(t for t, _ in line), size(19))
+                c.y += line_h
+        c.y += 2
+
+
 def render(r: Receipt, dots: int = 384) -> Image.Image:
     """The receipt as it prints: one pixel per dot, black on white (mode "1")."""
     c = _Canvas(dots)
@@ -391,6 +541,14 @@ def render(r: Receipt, dots: int = 384) -> Image.Image:
     for n, s in enumerate(r.sections, 1):
         if n > 1:
             c.rule(dashed=True)
+        if len(r.sections) == 1 and r.single:  # one result's receipt: under its own title, without a number
+            sub = " · ".join(t for t in (s.heading if s.heading != r.title else "", s.tool) if t)
+            if sub:
+                c.para([(sub, False)], size(17), gap=4)
+            for p in s.places:
+                c.place_line(p, size(20), c.m, with_name=True)
+            _body(c, s, size)
+            continue
         badge = size(30)
         c.need(badge + 4)
         top = c.y
@@ -404,27 +562,7 @@ def render(r: Receipt, dots: int = 384) -> Image.Image:
         for p in s.places:
             c.place_line(p, size(20), c.m + badge + 8, with_name=False)
         c.y += 4
-        for label, value in s.big:
-            c.para([(label, False)], size(19), gap=0)
-            c.para([(value, True)], size(42), gap=4)
-        for para in s.text:
-            c.para(para, size(21), gap=4)
-        for w in s.warnings:
-            top = c.y
-            c.para([("! " + w, True)], size(19), x0=c.m + 10, gap=2)
-            c.d.rectangle((c.m, top, c.m + 4, c.y - 2), fill=0)
-        if s.small:
-            col = c.w - c.m
-            for label, value in s.small:
-                vw = c.width(value, size(19), True)
-                lines = c.wrap([(label, False)], size(19), c.m, col - vw - 10)
-                line_h = round(size(19) * 1.22)
-                c.need(line_h * len(lines))
-                c.text(col - vw, c.y, value, size(19), True)
-                for line in lines:
-                    c.text(c.m, c.y, "".join(t for t, _ in line), size(19))
-                    c.y += line_h
-            c.y += 2
+        _body(c, s, size)
     c.y += size(8)
     img = c.done()
     return img.point(lambda v: 0 if v < 140 else 255).convert("1", dither=Image.NONE)

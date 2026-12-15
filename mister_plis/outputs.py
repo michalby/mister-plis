@@ -186,9 +186,10 @@ class Metric(Output):
     help: str = ""
     sig: int = 4
     highlight: bool = False
+    receipt: bool | None = None  # printed large on the result's receipt; None: when highlighted (toolkit 1.5)
 
     def render(self, url_for, save):
-        return {
+        return {**({"receipt": self.receipt} if self.receipt is not None else {}),
             "kind": "metric",
             "label": tr(self.label),
             "value": fmt(self.value, self.sig) if not isinstance(self.value, str) else tr(self.value),
@@ -273,6 +274,10 @@ class Table(Output):
     download: str | None = "table.xlsx"  # filename (.xlsx or .csv) for the full table, None to skip
     index: bool = False
     printable: bool = True  # kept for older tools: tables have no PDF of their own any more — the whole result prints
+    # Printed on the result's receipt (a strip of thermal paper to take to the bench, e.g. the volumes to pipette for
+    # each sample): the columns to print, in order — a list of column names, or {column name: short heading}. About
+    # four columns fit on 58 mm paper. None: not on the receipt. (Toolkit 1.5.)
+    receipt: list | dict | None = None
 
     def render(self, url_for, save):
         import pandas as pd
@@ -291,6 +296,14 @@ class Table(Output):
             "total_rows": int(len(df)),
             "printable": self.printable,
         }
+        if self.receipt:  # named as the tool named them (before translation): same order as the shown columns
+            raw = self.df if isinstance(self.df, pd.DataFrame) else pd.DataFrame(self.df)
+            original = [str(c) for c in (raw.reset_index() if self.index else raw).columns]
+            spec = self.receipt if isinstance(self.receipt, dict) else {c: "" for c in self.receipt}
+            cols = [{"index": original.index(str(name)), "label": tr(str(label or name))}
+                    for name, label in spec.items() if str(name) in original]
+            if cols:
+                out["receipt"] = cols
         if self.download:
             from .excel import fits_excel
 

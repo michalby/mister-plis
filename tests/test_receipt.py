@@ -217,3 +217,29 @@ def test_receipt_api(client):
     assert r.status_code == 422 and "No receipt printer" in r.json()["error"]
     page = client.get("/settings")
     assert "Receipt printer" in page.text and 'id="receipt-panel"' in page.text
+
+
+def test_a_result_receipt_prints_the_marked_table_columns():
+    """outputs.Table(receipt=...) marks the columns to pipette from (in the tool's order and short headings); a
+    receipt of one result prints them as a table with a tick box per row, the decimals of a column lined up."""
+    import pandas as pd
+
+    from mister_plis import outputs as O
+
+    df = pd.DataFrame({"Sample": ["WT 1", "a very long sample name indeed"], "n": [2, 1], "µg/µL": [1.572, 0.277],
+                       "Sample for 10 µg [µL]": [6.4, 36.1], "+ buffer [µL]": [43.6, 14.0]})
+    table = O.Table(df, title="Samples", download="", receipt={"Sample": "", "Sample for 10 µg [µL]": "Sample µL",
+                                                  "+ buffer [µL]": "Buffer µL", "gone": "x"}).render(None, None)
+    assert table["receipt"] == [{"index": 0, "label": "Sample"}, {"index": 3, "label": "Sample µL"},
+                                {"index": 4, "label": "Buffer µL"}]
+    assert "receipt" not in O.Table(df, download="").render(None, None)
+    outputs = [{"kind": "metric", "label": "R²", "value": "0.999", "highlight": True, "receipt": False},
+               {"kind": "metric", "label": "Final concentration", "value": "0.2", "unit": "µg/µL", "raw": 0.2, "highlight": True},
+               table]
+    s = section_from("Chlorophyll", "", outputs, [], everything=False, decimal=",")
+    assert s.big == [("Final concentration", "0,2 µg/µL")]  # R² is for the screen, not the bench
+    (g,) = s.tables
+    assert g.headers == ["Sample", "Sample µL", "Buffer µL"] and g.rows[1][1:] == ["36,1", "14,0"]
+    single = render(Receipt("Chlorophyll", "", "", [s], fetch=False, single=True))
+    numbered = render(Receipt("Chlorophyll", "", "", [s, s], fetch=False))
+    assert 300 < single.height < numbered.height / 1.5

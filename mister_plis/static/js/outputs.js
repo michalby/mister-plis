@@ -328,6 +328,10 @@
       const o = job.outputs[wb];
       nodes.push(MP.exportBtn("xlsx", { href: dl(o.url), title: [o.label, o.description, o.name].filter(Boolean).join(" · ") }));
     }
+    if (MP.receipt && MP.hasReceipt && MP.hasReceipt(job)) {  // receipt.js: a strip of thermal paper for the bench
+      nodes.push(MP.el("button", { type: "button", class: "btn btn-small", title: MP.t("This result on a strip of receipt paper, to take to the bench"),
+        onclick: () => MP.receipt(job) }, MP.icon("receipt", 14), MP.t("Receipt")));
+    }
     return nodes;
   };
 

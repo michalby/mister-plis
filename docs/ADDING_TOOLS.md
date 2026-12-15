@@ -176,11 +176,11 @@ plotly/matplotlib figure a plot, a PIL image an image).
 
 | Output | Shows |
 |---|---|
-| `O.Metric(label, value, unit="", help="", highlight=False)` | a big number card (click copies it) |
+| `O.Metric(label, value, unit="", help="", highlight=False)` | a big number card (click copies it). On a receipt a highlighted number is printed large; `receipt=False` (*1.5*) leaves it off (an R², say), `receipt=True` puts an unhighlighted one on |
 | `O.Markdown(text)` | formatted text, tables, links |
 | `O.HTML(html)` | a piece of HTML as it is (no scripts run: see below) |
 | `O.Alert(text, level="info" \| "success" \| "warning" \| "error")` | a callout |
-| `O.Table(df, title=, max_rows=500, download="name.xlsx")` | sortable table with an Excel download. Every result gets one **PDF** button that prints the whole result — who ran it, when, the settings, then every metric, table, text, chart and picture in order |
+| `O.Table(df, title=, max_rows=500, download="name.xlsx")` | sortable table with an Excel download. `receipt=["Sample", "µL"]` or `{"Sample": "", "Sample for 10 µg [µL]": "Sample µL"}` (*1.5*) marks the columns to print, in order, with short headings (at most 8, fitting 48 mm of paper): the result then gets a **Receipt** button that prints them with a tick box per row, for pipetting at the bench. Pass it only when `TOOLKIT_VERSION >= "1.5"`, so the tool still loads on older servers. Every result gets one **PDF** button that prints the whole result — who ran it, when, the settings, then every metric, table, text, chart and picture in order |
 | `O.Plot(fig, title=)` | interactive plotly chart with PNG/SVG export (matplotlib → image) |
 | `O.Image(pil_image_or_path, title=, filename=)` | image preview + download |
 | `O.File(path_or_bytes, label=, primary=True)` | a file card with a download button; the tool's workbook (a primary `.xlsx` next to other results) is an **Excel** button beside **PDF** above the result instead |
@@ -258,22 +258,22 @@ available there goes to the lab's server when the server can run it, as do the t
 `needs` asks for `requires_toolkit = ">=1.2,<2"` — or passes it only on toolkit 1.2 and newer (`TOOLKIT_VERSION`), as
 Blender render does.
 
-## The toolkit API (`TOOLKIT_API = 1`, version 1.4)
+## The toolkit API (`TOOLKIT_API = 1`, version 1.5)
 
 A tool may import **only** `mister_plis.toolkit`, and only the names listed here (they are its `__all__`). Tools will
 live in their own repositories, so everything else in `mister_plis` is internal and may change. A tools repository
 checks this with a test of its own (`tests/test_boundary.py` in `tools-png`; here, `tests/test_tool_boundary.py`
 checks the test tools). Shared helpers inside a tool source are imported relatively: `from ._spectra import read_xy`.
 A source whose manifest asks for another `requires_toolkit` than this base's toolkit version is not loaded, with a
-clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.4"): API 1 plus the additions marked *1.1*,
-*1.2*, *1.3* (`inputs.ImageSpots`) and *1.4* (`ctx.out(name, unique=True)`, `UploadedFile.display_name`,
-`safe_filename(name, max_bytes=…)`, `tool_data_json`). A source that uses them asks for the version that added
+clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.5"): API 1 plus the additions marked *1.1*,
+*1.2*, *1.3* (`inputs.ImageSpots`), *1.4* (`ctx.out(name, unique=True)`, `UploadedFile.display_name`,
+`safe_filename(name, max_bytes=…)`, `tool_data_json`) and *1.5* (`receipt=` on `O.Table` and `O.Metric`). A source that uses them asks for the version that added
 them, e.g. `requires_toolkit = ">=1.4,<2"` (then an older MISTER PLIS refuses it with that message instead of failing
 on its tools); `">=1,<2"` keeps matching.
 
 | Name | What it is |
 |---|---|
-| `TOOLKIT_API`, `TOOLKIT_VERSION` | this API's version (1), and which additions to it are here ("1.4") |
+| `TOOLKIT_API`, `TOOLKIT_VERSION` | this API's version (1), and which additions to it are here ("1.5") |
 | `Tool`, `Params`, `RunContext` | the tool definition, the parsed inputs (`p`), the run context (`ctx`); `Tool(needs=...)` is *1.2* |
 | `inputs`, `outputs`, `Input`, `Section`, `UploadedFile`, `Output`, `coerce_outputs` | form fields and result types (`inputs as I`, `outputs as O`); `inputs.ImageSpots` is *1.3*. An `UploadedFile`'s `name` is the file's safe name on the server; `display_name` (*1.4*) is the name as it was uploaded ("pomiar 3+4: 5 µl.csv"), for showing. A `Number` (and a number column of a `SampleTable`) refuses `nan`, `inf` and numbers too large to hold, such as `1e400` (from 1.4) |
 | `ToolError`, `Cancelled` | a message for the person / the run was cancelled |

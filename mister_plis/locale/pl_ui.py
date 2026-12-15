@@ -1578,6 +1578,7 @@ UI: dict[str, str] = {
     "Reagent in the inventory": "Odczynnik w spisie",
     "Reagents to fetch": "Odczynniki do przyniesienia",
     "Receipt": "Paragon",
+    "This result on a strip of receipt paper, to take to the bench": "Ten wynik na pasku papieru z drukarki paragonów, do zabrania na stół laboratoryjny",
     "Receipt printer": "Drukarka paragonowa",
     "Receipt printer: USB ({port})": "Drukarka paragonowa: USB ({port})",
     "Receipt printer: {address}": "Drukarka paragonowa: {address}",

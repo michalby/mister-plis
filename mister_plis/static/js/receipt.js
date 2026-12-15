@@ -19,21 +19,39 @@
     ? (p.connection === "usb" ? MP.t("Receipt printer: USB ({port})", { port: p.usb_port }) : MP.t("Receipt printer: {address}", { address: p.address }))
     : MP.t("No receipt printer set up yet — add it in Settings → Exports & printing. You can still download the PNG.");
 
-  MP.receipt = async function () {
-    const d = MP.protocol.load();
+  // A result has a receipt when its tool marked a table for one (outputs.Table(receipt=...)): e.g. each sample's
+  // volumes to pipette.
+  MP.hasReceipt = (job) => job.status === "done" && (job.outputs || []).some((o) => o.kind === "table" && o.receipt);
+  const RESULT_KEY = "mp:receipt";
+
+  // job: one result's receipt (its own page); without: the protocol's
+  MP.receipt = async function (job) {
+    let d;
+    if (job) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(RESULT_KEY) || "{}"); } catch (_) { /* none */ }
+      const title = job.title || MP.t(job.tool_name || "");
+      d = { title, receipt: { everything: false, ...saved }, items: [{ tool_id: job.tool_id, params: job.params || {}, heading: title, outputs: job.outputs || [] }] };
+    } else {
+      d = MP.protocol.load();
+    }
     if (!d.items.length) return;
-    const opts = { person: MP.prefs.name || "", date: MP.date(new Date()), fetch: true, everything: false, ...(d.receipt || {}) };
+    const opts = { person: MP.prefs.name || "", fetch: true, everything: false, ...(d.receipt || {}) };
     opts.date = MP.date(new Date());  // always today
     let printer, found;
     try {
-      [printer, found] = await Promise.all([MP.api("/api/receipt/printer"),
+      [printer, found] = await Promise.all([MP.api("/api/receipt/printer"), job ? { items: [{ places: [], query: "" }], inventory: false } :
         MP.api("/api/receipt/reagents", { json: { items: d.items.map((it) => ({ tool_id: it.tool_id, params: it.params, reagent: it.reagent || "" })) } })]);
     } catch (e) { MP.toast(e.message, 4000); return; }
     d.items.forEach((it, i) => { it.places = found.items[i].places; it.query = found.items[i].query; });
 
-    const store = () => { const x = MP.protocol.load(); x.receipt = { person: opts.person, fetch: opts.fetch, everything: opts.everything };
-      x.items.forEach((it, i) => { if (d.items[i]) it.reagent = d.items[i].reagent || ""; }); MP.protocol.save(x); };
+    const store = () => {
+      if (job) { try { localStorage.setItem(RESULT_KEY, JSON.stringify({ person: opts.person, everything: opts.everything })); } catch (_) { /* full */ } return; }
+      const x = MP.protocol.load(); x.receipt = { person: opts.person, fetch: opts.fetch, everything: opts.everything };
+      x.items.forEach((it, i) => { if (d.items[i]) it.reagent = d.items[i].reagent || ""; }); MP.protocol.save(x);
+    };
     const body = () => ({ title: d.title, person: opts.person, date: opts.date, fetch: opts.fetch, everything: opts.everything,
+      single: !!job, decimal: MP.prefs.decimal,
       items: d.items.map((it) => ({ tool_id: it.tool_id, params: it.params, heading: it.heading, outputs: it.outputs, places: it.places || [] })) });
 
     const img = el("img", { alt: MP.t("Preview of the receipt") });
@@ -117,12 +135,12 @@
           el("div", { class: "receipt-preview" }, img, err, size),
           el("div", { class: "receipt-side" },
             el("label", { class: "label-field" }, el("span", { class: "field-label" }, MP.t("Person")), el("div", { class: "control" }, person)),
-            el("div", { class: "label-option" }, el("span", { class: "field-label" }, MP.t("Reagents to fetch")),
+            job ? null : el("div", { class: "label-option" }, el("span", { class: "field-label" }, MP.t("Reagents to fetch")),
               seg([[true, MP.t("List at the top")], [false, MP.t("Only next to each result")]], opts.fetch, (v) => { opts.fetch = v; changed(); })),
             el("div", { class: "label-option" }, el("span", { class: "field-label" }, MP.t("Numbers")),
               seg([[false, MP.t("The main ones")], [true, MP.t("Everything")]], opts.everything, (v) => { opts.everything = v; changed(); })),
             found.inventory ? el("p", { class: "muted" }, MP.t("Where each reagent is, from the lab's inventory. Type its number if it isn't found or another container is meant.")) : null,
-            rows)),
+            job ? null : rows)),
         el("p", { class: "muted label-printer" }, printerText(printer)),
         el("div", { class: "dialog-actions" },
           el("button", { type: "submit", class: "btn", value: "cancel" }, MP.t("Close")), download, printBtn)));

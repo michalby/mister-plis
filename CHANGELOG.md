@@ -4,6 +4,16 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.49.0 — 2026-12-15
+
+- A result can be printed on the receipt printer: the “Receipt” button above a result whose tool marks a table for
+  it prints the main number, the recipe, warnings and that table with a tick box per row — e.g. Chlorophyll
+  concentration and Protein assay print each sample's concentration, the sample volume for the chosen amount and the
+  buffer to add, so every sample ends up at the same final concentration. Numbers use the decimal mark of the
+  person's settings, lined up in each column.
+- For tool authors: toolkit 1.5 adds `receipt=` to `outputs.Table` (the columns to print) and `outputs.Metric`
+  (whether a number is printed large).
+
 ## 0.48.0 — 2026-12-14
 
 - Protocols print on a thermal receipt printer: the “Receipt” button under the protocol prints a short strip to take
