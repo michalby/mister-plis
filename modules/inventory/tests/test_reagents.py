@@ -391,6 +391,11 @@ def test_calculator_fills_in_what_the_tool_has():
     assert q(_title="NaCl", molar_mass_g_mol=58.44)["purity"] == "100"
     assert q(_title="x", purity_percent=150)["purity"] == "100" and q(_title="x", purity_percent="96,5")["purity"] == "96.5"
     assert q(_title="agar", molar_mass_g_mol=None)["mw"] == "" and q(_title="x", molar_mass_g_mol=100.0)["mw"] == "100"
+    # a tool that lists the inventory gets the reagent's number; one it doesn't list (disposed of), its name as before
+    full.inputs[0].options = [("more", "Another"), ("custom", "Other")]
+    full.inputs.append(I.Select("reagent", "Reagent", options=[("12", "NaCl")]))
+    assert q(id="12", _title="NaCl", molar_mass_g_mol=58.44) == {"compound": "more", "reagent": "12", "purity": "100", "density": ""}
+    assert q(id="13", _title="KCl")["new_name"] == "KCl"
     # no tool, or one without a compound to fill in: no link
     assert Calculator(SimpleNamespace(get={}.get), "solutions").link({"_title": "x"}) == ""
     assert Calculator(SimpleNamespace(get={"bare": bare}.get), "bare").link({"_title": "x"}) == ""

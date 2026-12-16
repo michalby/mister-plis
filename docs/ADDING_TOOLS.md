@@ -258,22 +258,22 @@ available there goes to the lab's server when the server can run it, as do the t
 `needs` asks for `requires_toolkit = ">=1.2,<2"` — or passes it only on toolkit 1.2 and newer (`TOOLKIT_VERSION`), as
 Blender render does.
 
-## The toolkit API (`TOOLKIT_API = 1`, version 1.5)
+## The toolkit API (`TOOLKIT_API = 1`, version 1.6)
 
 A tool may import **only** `mister_plis.toolkit`, and only the names listed here (they are its `__all__`). Tools will
 live in their own repositories, so everything else in `mister_plis` is internal and may change. A tools repository
 checks this with a test of its own (`tests/test_boundary.py` in `tools-png`; here, `tests/test_tool_boundary.py`
 checks the test tools). Shared helpers inside a tool source are imported relatively: `from ._spectra import read_xy`.
 A source whose manifest asks for another `requires_toolkit` than this base's toolkit version is not loaded, with a
-clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.5"): API 1 plus the additions marked *1.1*,
+clear message on Settings → Tools. The version is `TOOLKIT_VERSION` ("1.6"): API 1 plus the additions marked *1.1*,
 *1.2*, *1.3* (`inputs.ImageSpots`), *1.4* (`ctx.out(name, unique=True)`, `UploadedFile.display_name`,
-`safe_filename(name, max_bytes=…)`, `tool_data_json`) and *1.5* (`receipt=` on `O.Table` and `O.Metric`). A source that uses them asks for the version that added
+`safe_filename(name, max_bytes=…)`, `tool_data_json`), *1.5* (`receipt=` on `O.Table` and `O.Metric`) and *1.6* (`lab_reagents`, `I.Select(more=…)`). A source that uses them asks for the version that added
 them, e.g. `requires_toolkit = ">=1.4,<2"` (then an older MISTER PLIS refuses it with that message instead of failing
 on its tools); `">=1,<2"` keeps matching.
 
 | Name | What it is |
 |---|---|
-| `TOOLKIT_API`, `TOOLKIT_VERSION` | this API's version (1), and which additions to it are here ("1.5") |
+| `TOOLKIT_API`, `TOOLKIT_VERSION` | this API's version (1), and which additions to it are here ("1.6") |
 | `Tool`, `Params`, `RunContext` | the tool definition, the parsed inputs (`p`), the run context (`ctx`); `Tool(needs=...)` is *1.2* |
 | `inputs`, `outputs`, `Input`, `Section`, `UploadedFile`, `Output`, `coerce_outputs` | form fields and result types (`inputs as I`, `outputs as O`); `inputs.ImageSpots` is *1.3*. An `UploadedFile`'s `name` is the file's safe name on the server; `display_name` (*1.4*) is the name as it was uploaded ("pomiar 3+4: 5 µl.csv"), for showing. A `Number` (and a number column of a `SampleTable`) refuses `nan`, `inf` and numbers too large to hold, such as `1e400` (from 1.4) |
 | `ToolError`, `Cancelled` | a message for the person / the run was cancelled |
@@ -287,6 +287,7 @@ on its tools); `">=1,<2"` keeps matching.
 | `tool_data_dir(name)`, `tool_data_file(name, filename, legacy="")` | where a tool keeps what the lab saves with it (saved compounds, lab methods), shared by everyone. Never use the server's data folder directly. Read and write it with `encoding="utf-8"` (Windows otherwise uses its code page, and "MgCl₂" can't be saved or read back). |
 | `tool_data_json(name, filename="data.json", default=None, legacy="")` (*1.4*) | the same file as JSON, the safe way: `.load()` (a copy of `default` when nothing is saved), `.save(data)` (written to a temporary file, then put in place: never half a file) and `.update(fn)` (read, change, write back under a lock, so two people saving at once — each job in its own process — never lose one another's change). Use it for a list the lab saves (`tool_data_json("molarity", "compounds.json", default={})`). |
 | `find_program(name, candidates=(), configured="")`, `which(program)` | an external program on the server: `configured` (a tool's setting, *1.1*) wins, then `<name>_path` in config.toml (e.g. `blender_path`), then the candidates, then the PATH |
+| `lab_reagents()` (*1.6*) | the reagents in the lab's inventory, `[{"no", "name", "molar_mass", "purity"}]`, for a list to pick from; [] when there is none, and always in a job's own process (ask in an options function or a live run) |
 | `tool_setting(tool_id, name)` (*1.1*) | the value of a tool's own setting (below); `ctx.setting(name)` is the same for the tool being run |
 
 The basic tools have the shared helpers: `_curves.py` (the one standard-curve fitter: inverse, residuals, LOD/LOQ,
@@ -315,7 +316,8 @@ in the tool with `tr` / `tn` from `mister_plis.toolkit`:
 `tn(n, "{n} sample", "{n} samples")` — the Polish entry `"{n} sample|{n} samples"` has three forms
 (`"{n} próbka|{n} próbki|{n} próbek"`). The base's own texts win when a source has the same key.
 
-A `Select(..., sort=True)` keeps its options alphabetical in whichever language is shown.
+A `Select(..., sort=True)` keeps its options alphabetical in whichever language is shown (the values `"more"`, `"custom"` and `""` stay last). `more=` (*1.6*, a list or a
+function like `options`) are values no longer offered but still understood, so an older result opens with its own.
 
 **Files are always English.** A tool whose runs are kept (not `live`) always runs in English, so its result files
 and the job's record are English. Its results are translated when someone with a Polish interface looks at them. The

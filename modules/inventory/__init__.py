@@ -235,6 +235,12 @@ def _find_reagents(svc, queries: list) -> dict:
     return find(svc.inventory, queries)
 
 
+def _reagents(svc, lang: str) -> list:
+    from .lookup import reagents
+
+    return reagents(svc.inventory, lang)
+
+
 module = Module(
     id="inventory",
     name="Inventory",
@@ -255,7 +261,8 @@ module = Module(
     setup_intro="The lab's reagents and consumables: two workbooks in a git repository, edited from the pages and synced cell by cell.",
     lab_settings=lab_settings,
     configure=configure,
-    hooks=Hooks(find_reagents=_find_reagents),  # where a protocol's reagents are, printed on its receipt
+    # where a protocol's reagents are, printed on its receipt; the reagents a tool lists (Solution & dilution)
+    hooks=Hooks(find_reagents=_find_reagents, reagents=_reagents),
     sync=SYNC,  # on a client: a copy of the server's, edited offline and sent back (sync.py)
     standalone=True,  # on its own: the same copy, synced with GitHub directly (standalone.py)
 )

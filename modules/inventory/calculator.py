@@ -3,7 +3,8 @@ purity filled in (the base fills a tool's inputs from its address: ``/tool/<id>?
 
 The calculator is a tool from a tool source (by default ``molarity``, "Solution & dilution", in tools-png), so
 it may not be loaded, and its inputs may change. The link is offered only while the tool has a compound list with
-"Other" (``compound``, ``new_name``, ``mw``); purity and density are filled in only if it has them.
+"Other" (``compound``, ``new_name``, ``mw``); purity and density are filled in only if it has them. A tool that lists the
+inventory itself (``compound`` with "more", and ``reagent``) gets the reagent's number instead of its name and molar mass.
 """
 
 from __future__ import annotations
@@ -45,6 +46,10 @@ class Calculator:
             return ""
         mw = _number(item.get(MOLAR_MASS))
         q = {"compound": "custom", "new_name": str(item.get("_title") or ""), "mw": _text(mw) if mw else ""}
+        listed = all(hasattr(have.get(n), "current") for n in ("compound", "reagent"))
+        if listed and any(v == "more" for v, _ in have["compound"].current()) \
+                and any(str(v) == str(item.get("id")) for v, _ in have["reagent"].current()):
+            q = {"compound": "more", "reagent": str(item["id"])}
         # the purity and density the page remembers from another reagent must not stay: unknown purity is 100 %
         if "purity" in have:
             p = _number(item.get(PURITY))

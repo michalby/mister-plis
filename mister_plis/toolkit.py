@@ -64,7 +64,9 @@ TOOLKIT_API = 1
 # "1.5" adds outputs.Table(receipt=...): the columns of a table printed on the result's receipt (a strip of thermal
 # paper for the bench, e.g. each sample's volumes to pipette), and outputs.Metric(receipt=...): whether a number is
 # printed large on it (default: when highlighted). A tool may pass them only when TOOLKIT_VERSION >= "1.5".
-TOOLKIT_VERSION = "1.5"
+# "1.6" adds lab_reagents() (the reagents of the lab's inventory, for a list to pick from) and inputs.Select(more=...)
+# (values no longer offered that older results still have); a Select's "more" value stays last when sorted.
+TOOLKIT_VERSION = "1.6"
 
 __all__ = [
     "TOOLKIT_API", "TOOLKIT_VERSION",
@@ -78,6 +80,7 @@ __all__ = [
     "TABLE_SUFFIXES", "PALETTE", "SEQUENTIAL", "DIVERGING",
     # the server around the tool
     "tool_data_dir", "tool_data_file", "tool_data_json", "find_program", "which", "tool_setting",
+    "lab_reagents",
 ]
 
 _PLAIN_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
@@ -268,10 +271,12 @@ def translate_spec(d):
     if isinstance(out.get("options"), list):
         out["options"] = [[o[0], tr(o[1]) if isinstance(o[1], str) else o[1], *o[2:]] if isinstance(o, list) and len(o) >= 2 else o
                           for o in out["options"]]
-        if out.get("sort"):  # alphabetical in the shown language; "Other…" (an empty or "custom" value) stays last
-            last = [o for o in out["options"] if o[0] in ("", "custom")]
-            rest = sorted((o for o in out["options"] if o[0] not in ("", "custom")), key=lambda o: alphabetical_key(str(o[1])))
+        if out.get("sort"):  # alphabetical in the shown language; "Other…" (an empty, "more" or "custom" value) stays last
+            last = [o for o in out["options"] if o[0] in ("", "more", "custom")]
+            rest = sorted((o for o in out["options"] if o[0] not in ("", "more", "custom")), key=lambda o: alphabetical_key(str(o[1])))
             out["options"] = rest + last
+    if isinstance(out.get("more"), list):
+        out["more"] = [[o[0], tr(str(o[1]))] for o in out["more"]]
     for k in ("inputs", "columns"):
         if isinstance(out.get(k), list):
             out[k] = [translate_spec(x) for x in out[k]]
@@ -623,6 +628,17 @@ def tool_data_json(name: str, filename: str = "data.json", default: Any = None, 
     """What the lab saves with a tool, as one JSON file (toolkit 1.4): ``tool_data_json("molarity", "compounds.json",
     default={}).load()`` / ``.save(data)`` / ``.update(fn)``. It lives in :func:`tool_data_file` (``legacy`` as there)."""
     return ToolData(tool_data_file(name, filename, legacy), default)
+
+
+def lab_reagents() -> list[dict]:
+    """The reagents in the lab's inventory (toolkit 1.6), those used up or disposed of left out: ``[{"no": "12", "name":
+    "Sodium chloride", "molar_mass": 58.44, "purity": None}]``, names in the language of whoever asks, ``molar_mass``
+    (g/mol) and ``purity`` (%) None when not known. [] when the lab has no inventory — and in a job's own process, so a
+    tool asks while the form is drawn or in a live run, and keeps what it needs later."""
+    from .services import svc
+
+    modules = getattr(svc, "modules", None)
+    return modules.reagents() if modules else []
 
 
 def find_program(name: str, candidates: Iterable[str] = (), configured: str = "") -> str | None:

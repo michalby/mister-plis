@@ -157,7 +157,10 @@ class TextArea(Text):
 @dataclass
 class Select(Input):
     options: Any = field(default_factory=list)  # ["a", "b"], [("value", "Label"), ...], or a function returning that
-    sort: bool = False  # keep the options alphabetical (in the language shown); "custom" / "" values stay last
+    sort: bool = False  # keep the options alphabetical (in the language shown); "more" / "custom" / "" values stay last
+    # values that aren't offered but are still understood (toolkit 1.6), a list or a function like ``options``: what an
+    # older result or a remembered form has and the list no longer does. The form shows one only when it is filled in.
+    more: Any = field(default_factory=list)
     kind: ClassVar[str] = "select"
 
     @staticmethod
@@ -168,6 +171,12 @@ class Select(Input):
         """The options right now — a function is called again on every page load (e.g. a list people add to)."""
         return self._norm(self.options() if callable(self.options) else self.options)
 
+    def known(self) -> list:
+        """The options, then the values of ``more`` that aren't among them."""
+        opts = self.current()
+        have = {str(o[0]) for o in opts}
+        return opts + [o for o in self._norm(self.more() if callable(self.more) else self.more) if str(o[0]) not in have]
+
     def __post_init__(self):
         super().__post_init__()
         if not callable(self.options):
@@ -177,15 +186,19 @@ class Select(Input):
 
     def spec(self) -> dict:
         opts = self.current()
+        shown = {str(o[0]) for o in opts}
+        more = [o for o in self.known() if str(o[0]) not in shown]
         d = {"kind": self.kind, "name": self.name, "label": self.label, "help": self.help, "required": self.required,
              "show_if": self.show_if, "options": opts, "default": self.default if self.default is not None else (opts[0][0] if opts else None),
              "sort": self.sort}
+        if more:
+            d["more"] = more
         return d
 
     def parse(self, raw, resolve):
         if self._blank(raw):
             return self._missing()
-        for value, _ in self.current():
+        for value, _ in self.known():
             if str(value) == str(raw):
                 return value
         raise ToolError(f"“{raw}” is not one of the options")

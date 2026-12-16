@@ -637,7 +637,7 @@ def describe_settings(tool, params: dict, decimal: str = ".") -> list:
             unit = tr(unit)
             text = f"± {text} {unit[1:].strip()}" if unit.startswith("±") else f"{text} {unit}".strip()
         elif isinstance(inp, Select):
-            text = next((tr(str(label)) for value, label in inp.current() if str(value) == str(raw)), str(raw))
+            text = next((tr(str(label)) for value, label in inp.known() if str(value) == str(raw)), str(raw))
         elif isinstance(inp, Column):
             text = ", ".join(map(str, raw)) if isinstance(raw, list) else str(raw)
         elif isinstance(inp, SampleTable):

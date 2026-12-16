@@ -101,6 +101,33 @@ def _gone(row: dict) -> bool:
     return row.get("is_disposed") in (True, "true", "TRUE", 1, "1", "yes", "TAK")
 
 
+def _number(v) -> float | None:
+    try:
+        x = float(str(v).replace(",", "."))
+    except ValueError:
+        return None
+    return x if 0 < x < float("inf") else None
+
+
+def reagents(inventory, lang: str = "en") -> list[dict]:
+    """Every reagent still here, for a tool to list (the base's ``Hooks.reagents``)."""
+    book = inventory.book()
+    if book is None:
+        return []
+    title = inventory.config().get("title") or {}
+    keys = [k for k in (title.get(lang), title.get("pl"), *NAMES) if k]
+    out = []
+    for r in book.rows:
+        if _gone(r):
+            continue
+        no = str(r.get(book.key)).removesuffix(".0")
+        name = next((str(r[k]) for k in keys if str(r.get(k) or "").strip()), no)
+        purity = _number(r.get("purity_percent"))
+        out.append({"no": no, "name": " ".join(name.split())[:120], "molar_mass": _number(r.get("molar_mass_g_mol")),
+                    "purity": purity if purity and purity <= 100 else None})
+    return out
+
+
 def find(inventory, queries: list[str]) -> dict:
     """{query: [{"no", "name", "category", "place"}]} for the queries this inventory has."""
     try:

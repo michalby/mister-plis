@@ -34,7 +34,8 @@ The lab's reagent and consumables inventories:
   from before this setting keeps `molarity`, and so does MISTER PLIS on its own, which has no lab setup) with the reagent's name, `molar_mass_g_mol` and
   `purity_percent` filled in (`calculator.py`; the base fills a tool's inputs from its address). Shown only while that
   tool is loaded and has the inputs `compound` (with `custom`), `new_name` and `mw`; `purity` (100 if unknown) and
-  `density` (cleared) only if it has them.
+  `density` (cleared) only if it has them. Solution & dilution lists the inventory's reagents itself (`Hooks.reagents`,
+  `lookup.py`): it gets the reagent's number (`compound=more&reagent=12`).
 - **Background:** the sync loop (every 15 min / 1 h / 4 h, as chosen).
 - **On a client** (`role = "client"`, `sync.py`): a copy of the server's repository (no git), edited offline. Each
   change waits in `client-outbox.json` and the server applies it as the person; a cell someone changed meanwhile comes

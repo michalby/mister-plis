@@ -34,3 +34,13 @@ def test_find_by_name_formula_or_number():
     assert got["#20"][0]["no"] == "20"
     assert "12345" not in got and "Unobtainium" not in got
     assert find(SimpleNamespace(book=lambda: None, config=dict), ["NaCl"]) == {}
+
+
+def test_every_reagent_for_a_tools_list():
+    from modules.inventory.lookup import reagents
+
+    rows = [{**ROWS[0], "molar_mass_g_mol": "58,44", "purity_percent": 150}, {**ROWS[2], "molar_mass_g_mol": 203.3, "purity_percent": 99}, ROWS[3]]
+    assert reagents(_inventory(rows), "pl") == [
+        {"no": "71", "name": "Chlorek sodu", "molar_mass": 58.44, "purity": None},
+        {"no": "30", "name": "Magnesium chloride hexahydrate", "molar_mass": 203.3, "purity": 99.0}]  # the disposed one left out
+    assert reagents(SimpleNamespace(book=lambda: None, config=dict)) == []

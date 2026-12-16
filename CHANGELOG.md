@@ -4,6 +4,15 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.50.0 — 2026-12-16
+
+- Solution & dilution lists the 20 reagents last used in it, from the lab's inventory, in alphabetical order, instead
+  of a fixed list of compounds. “Another reagent from the inventory…” picks any other one, “Other” is for what isn't in
+  the inventory, and compounds the lab saved stay in the list. The list starts empty and is the same for everyone.
+  Older results still open with the compound they were made with.
+- For tool authors: toolkit 1.6 adds `lab_reagents()` and `inputs.Select(more=…)`; modules can give a lab's reagents
+  (`Hooks.reagents`).
+
 ## 0.49.0 — 2026-12-15
 
 - A result can be printed on the receipt printer: the “Receipt” button above a result whose tool marks a table for

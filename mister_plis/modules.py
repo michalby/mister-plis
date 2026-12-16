@@ -98,6 +98,9 @@ class Hooks:
     # (service, queries) → {query: [{"no", "name", "category", "place"}]}: the lab's containers of a reagent, found by
     # its name (or formula) or by its number ("12", "#12") — printed next to a protocol's calculations (receipts)
     find_reagents: Callable[[Any, list], dict] | None = None
+    # (service, language) → [{"no", "name", "molar_mass", "purity"}]: every reagent the lab has, for a tool's list of
+    # them (toolkit.lab_reagents)
+    reagents: Callable[[Any, str], list] | None = None
 
 
 @dataclass
@@ -444,6 +447,19 @@ class Modules:
                         out.setdefault(q, []).extend(found)
             except Exception as e:  # pragma: no cover - a module must not stop a print
                 print(f"module {mid}: find_reagents failed: {e}", file=sys.stderr)
+        return out
+
+    def reagents(self) -> list[dict]:
+        """Every reagent the lab has (``Hooks.reagents``), named in the language of whoever asks."""
+        from .i18n import lang
+
+        out: list = []
+        for mid, l in self.loaded.items():
+            if l.module.hooks.reagents:
+                try:
+                    out += l.module.hooks.reagents(l.service, lang()) or []
+                except Exception as e:  # pragma: no cover - a module must not stop a tool's page
+                    print(f"module {mid}: reagents failed: {e}", file=sys.stderr)
         return out
 
     def rename_person(self, old: str, new: str, by: str) -> dict:

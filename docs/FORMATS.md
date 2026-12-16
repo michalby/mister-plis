@@ -295,6 +295,7 @@ notes/
 | `assays.json` | the lab's tool `_assays.py` (now in the basic tools) | the lab's saved assay methods: name → method dict (see the module's docstring) |
 | `compounds.json` | the lab's tool `molarity.py` (now in the basic tools) | the lab's saved compounds: name → molar mass (g/mol) |
 | `tool-data/<tool>/…` | `toolkit.tool_data_dir` | from P1 on: what tools save (in the storage folder from P2, §9); `tool-data/molarity/compounds.json` and `tool-data/assay-reagents/assays.json` replace the two files above (copied once on first use; the old files stay) |
+| `tool-data/molarity/reagents.json` | the basic tools' `molarity.py` | from 0.50.0: the inventory's reagents used in Solution & dilution: number → `{"name": str, "molar_mass": g/mol or null, "purity": % or null, "used": float (time)}`; the 20 with the latest `used` are its list |
 
 ## 8. Outside the data folder (v0)
 

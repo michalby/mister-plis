@@ -60,7 +60,14 @@
       const sel = el("select", { id: `f-${inp.name}` }, inp.options.map(([v, l]) => el("option", { value: v }, l)));
       sel.value = inp.default ?? "";
       // a remembered value is only restored if it is still one of the options (lists can change)
-      const set = (v) => { if (v !== undefined && [...sel.options].some((o) => o.value === String(v))) sel.value = v; };
+      // or still known (inp.more): then it is added to the list
+      const set = (v) => {
+        if (v === undefined) return;
+        const listed = () => [...sel.options].some((o) => o.value === String(v));
+        const known = (inp.more || []).find(([m]) => String(m) === String(v));
+        if (!listed() && known) sel.prepend(el("option", { value: known[0] }, known[1]));
+        if (listed()) sel.value = v;
+      };
       return { node: fieldShell(inp, el("div", { class: "control" }, sel)), get: () => sel.value, set };
     },
     checkbox(inp) {
