@@ -4,6 +4,11 @@ Newest first. Each version says what a lab will notice. The version numbers (`MA
 a lab must act on (e.g. a data format older versions can't read), MINOR for new features, PATCH for fixes. The formats
 each version writes are in `mister_plis/formats.py`; every format is described in docs/FORMATS.md.
 
+## 0.50.1 — 2026-12-18
+
+- Reagent numbers with a letter, such as the stains' B1, B2…, are found on protocol receipts like plain numbers:
+  `#B12` (or `#b12`) finds stain B12, and a plain `B12` lists stain B12 first, then any reagent named B12.
+
 ## 0.50.0 — 2026-12-16
 
 - Solution & dilution lists the 20 reagents last used in it, from the lab's inventory, in alphabetical order, instead

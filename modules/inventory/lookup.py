@@ -15,6 +15,7 @@ import unicodedata
 
 NAMES = ("name_en", "name_pl", "name_pubchem", "name_iupac")
 MAX_FOUND = 4  # containers listed per reagent
+SERIES_NO = re.compile(r"[A-Z][1-9]\d*")  # a number in a lettered series: B12 (the inventory's AGENTS.md)
 
 ELEMENTS = set("""H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y
 Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg
@@ -152,13 +153,14 @@ def find(inventory, queries: list[str]) -> dict:
         text = " ".join(str(q or "").split())
         if not text:
             continue
-        num = text.lstrip("#").strip()
-        if num.isdigit():
+        num = text.lstrip("#").strip().upper()
+        if num.isdigit() or (text.startswith("#") and SERIES_NO.fullmatch(num)):  # a number: 12, #12, #B12
             if num in by_no:
                 out[q] = [entry(by_no[num])]
             continue
         want, formula = fold(text), atoms(text)
-        found = [r for names, f, r in index if want in names or (formula and f == formula)]
+        own = by_no.get(num) if SERIES_NO.fullmatch(num) else None  # "B12": a stain's number, or vitamin B12 by name
+        found = [own] * bool(own) + [r for names, f, r in index if r is not own and (want in names or (formula and f == formula))]
         if found:
             out[q] = [entry(r) for r in found[:MAX_FOUND]]
     return out

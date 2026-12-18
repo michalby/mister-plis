@@ -11,6 +11,8 @@ ROWS = [
      "storage_category_primary": "G", "storage_place": "General cabinet", "storage_exact_location": "Shelf 2, box B"},
     {"label_no": 30, "name_en": "Magnesium chloride hexahydrate", "formula": "Cl2H12MgO6", "storage_category_primary": "G"},
     {"label_no": 31, "name_en": "Sodium Chloride", "formula": "ClNa", "is_disposed": True},
+    {"label_no": "B12", "name_pl": "błękit toluidyny O"},  # a stain: its own numbering
+    {"label_no": 12, "name_en": "Cyanocobalamin (B12)"},
 ]
 
 
@@ -33,6 +35,10 @@ def test_find_by_name_formula_or_number():
     assert got["MgCl₂·6H₂O"][0] == {"no": "30", "name": "Magnesium chloride hexahydrate", "category": "G", "place": ""}
     assert got["#20"][0]["no"] == "20"
     assert "12345" not in got and "Unobtainium" not in got
+    got = find(_inventory(), ["#B12", "#b12", "B12", "12", "#B99"])
+    assert [p["no"] for p in got["#B12"]] == ["B12"] and got["#b12"] == got["#B12"]
+    assert [p["no"] for p in got["B12"]] == ["B12", "12"] and [p["no"] for p in got["12"]] == ["12"]  # also by name
+    assert "#B99" not in got
     assert find(SimpleNamespace(book=lambda: None, config=dict), ["NaCl"]) == {}
 
 
